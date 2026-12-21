@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.DS_Store
+test-results/
+playwright-report/
+# Private phone photograph and local conversion
+/reference/IMG_9615.HEIC
+/reference/IMG_9615.jpg
+.vercel/

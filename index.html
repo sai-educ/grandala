@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c0e10" />
+    <title>Grandala</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <main id="viewer" aria-label="Grandala flock simulation">
+      <div id="stage">
+        <canvas
+          tabindex="0"
+          aria-label="Tap a bird or drag through branches to send birds flying. Press F to start the whole flock."
+        ></canvas>
+        <div id="labels" hidden></div>
+      </div>
+      <div id="reference" hidden>
+        <div id="print"><img alt="Phone photograph of the original calendar page" /></div>
+      </div>
+      <div id="status" role="status">Loading the flock…</div>
+      <div id="tools">
+        <span id="hint">Tap a bird or sweep through the branches</span>
+        <div id="mixer" hidden>
+          <label><span>Sound</span><input id="enabled" type="checkbox" /></label>
+          <label>Volume <input id="volume" type="range" min="0" max="100" value="52" /></label>
+          <span id="track" role="status">Himalayan Morning</span>
+          <button id="choose">Choose local audio…</button>
+          <input type="file" accept="audio/*" id="audioFile" hidden />
+          <button id="restore" hidden>Restore Himalayan Morning</button>
+        </div>
+        <section id="conditions" aria-label="Wind and weather settings" hidden>
+          <label for="weather">Weather</label>
+          <select id="weather">
+            <option value="auto">Automatic</option>
+            <option value="clear">Clear</option>
+            <option value="rain">Light rain</option>
+            <option value="snow">Snow</option>
+          </select>
+          <label for="direction">Wind direction</label>
+          <select id="direction">
+            <option value="-1">← Right to left</option>
+            <option value="1">→ Left to right</option>
+          </select>
+          <label for="strength">Wind strength <output for="strength" id="speed">42%</output></label>
+          <input type="range" min="0" max="100" value="42" id="strength" />
+        </section>
+        <nav aria-label="Scene controls">
+          <button id="fly" aria-label="Fly the flock" title="Fly the flock (F)">
+            <svg viewBox="0 0 24 24"><path d="M2 5q6 0 10 7 3-5 10-5-7 3-10 11Q9 9 2 5Z" /></svg>
+          </button>
+          <button id="pause" aria-label="Pause" title="Pause (Space)">
+            <svg viewBox="0 0 24 24">
+              <path class="off" d="M8 5v14m8-14v14" stroke-width="3.5" />
+              <path class="on" d="m7 5 11 7-11 7Z" />
+            </svg>
+          </button>
+          <button id="focus" aria-label="Inspect in 3D" title="Inspect in 3D (Z)" aria-pressed="false">
+            <svg viewBox="0 0 24 24">
+              <circle cx="10" cy="10" r="6.7" />
+              <path d="m15 15 6 6 M7 10h6 M10 7v6" />
+            </svg>
+          </button>
+          <button
+            id="wind"
+            aria-label="Wind and weather settings"
+            aria-controls="conditions"
+            aria-expanded="false"
+            title="Wind and weather (W)"
+          >
+            <svg viewBox="0 0 24 24">
+              <path d="M2 8h10a3 3 0 1 0-3-3M2 12h17a2.5 2.5 0 1 0-2.5-2.5M5 16h9a3 3 0 1 1-3 3" />
+            </svg>
+          </button>
+          <button id="sound" aria-label="Sound" aria-expanded="false" title="Sound (M)">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 9h4l5-5v16l-5-5H3Z" />
+              <path class="off" d="m16 10 5 5m-5 0 5-5" />
+              <path class="on" d="M16 9q3 3 0 6m3-9q6 6 0 12" />
+            </svg>
+          </button>
+          <button id="count" aria-label="Number birds" title="Number birds (N)" aria-pressed="false">
+            <svg viewBox="0 0 24 24"><path d="M9 4 6 20m12-16-3 16M4 9h17M3 15h17" /></svg>
+            <span></span>
+          </button>
+          <button
+            id="compare"
+            hidden
+            aria-label="View photograph"
+            aria-pressed="false"
+            title="Compare photograph (C)"
+          >
+            <svg viewBox="0 0 24 24">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <circle cx="9" cy="9" r="1.6" />
+              <path d="m4 18 5-5 3 3 4-5 5 5" />
+            </svg>
+          </button>
+          <button id="screen" aria-label="Full screen" title="Full screen">
+            <svg viewBox="0 0 24 24">
+              <path class="off" d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+              <path class="on" d="M10 4v6H4m10-6v6h6M4 14h6v6m4 0v-6h6" />
+            </svg>
+          </button>
+        </nav>
+      </div>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
