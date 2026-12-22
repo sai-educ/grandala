@@ -152,8 +152,13 @@ button.active .off,
 button:not(.active) .on {
   display: none;
 }
-#viewer.quiet #tools:not(:has(:focus-visible)):not(:hover) {
+#viewer.quiet #tools:not(:has(:focus-visible)) {
   opacity: 0;
+}
+@media (hover: hover) {
+  #viewer.quiet #tools:not(:has(:focus-visible)):hover {
+    opacity: 1;
+  }
 }
 @media (max-width: 640px) {
   #tools {
@@ -205,9 +210,6 @@ button:not(.active) .on {
     0 0 0 4px white;
   transform: translate(-50%, -50%) scale(1.35);
 }
-#viewer.quiet #tools:has(:focus-visible) {
-  opacity: 1;
-}
 #mixer {
   pointer-events: auto;
   background: #10151bee;
@@ -245,16 +247,6 @@ button:not(.active) .on {
 }
 #mixer button:hover {
   background: #ffffff35;
-}
-@media (max-width: 385px) {
-  #tools {
-    left: 5px;
-    right: 5px;
-  }
-  nav button {
-    min-width: 36px;
-    padding: 0 7px;
-  }
 }
 #conditions {
   position: absolute;
@@ -315,5 +307,150 @@ button:not(.active) .on {
   #tools {
     left: 5px;
     right: 5px;
+  }
+}
+
+#rotate {
+  display: none;
+}
+@media (pointer: coarse) {
+  #viewer {
+    --bottom: max(10px, calc(env(safe-area-inset-bottom) + 6px));
+    --edge: max(6px, env(safe-area-inset-left), env(safe-area-inset-right));
+    background: radial-gradient(ellipse at center, #253344, #101720 61%, #080b10);
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #tools {
+    bottom: var(--bottom);
+    left: var(--edge);
+    right: var(--edge);
+    justify-content: center;
+  }
+  #viewer.quiet #tools:not(:has(:focus-visible)) nav {
+    pointer-events: none;
+  }
+  nav {
+    margin: 0;
+    padding: 3px 5px;
+    background: #0e151ff0;
+    box-shadow:
+      inset 0 0 0 1px #e1efff26,
+      0 3px 14px #0002;
+    border-radius: 30px;
+  }
+  nav button {
+    height: 44px;
+    min-width: 44px;
+    padding: 0 8px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:hover {
+    background-color: transparent;
+  }
+  nav button[aria-pressed='true'] {
+    background-color: #edf3fb;
+  }
+  nav button:active {
+    background-color: #ffffff26;
+  }
+  #conditions,
+  #mixer {
+    max-height: calc(100dvh - var(--bottom) - env(safe-area-inset-top) - 72px);
+    bottom: 60px;
+    right: 0;
+    left: 0;
+    margin-inline: auto;
+    overscroll-behavior: contain;
+  }
+  #conditions:not([hidden]) {
+    gap: 9px 6px;
+  }
+  #conditions select {
+    appearance: none;
+    height: 44px;
+    font-size: 16px;
+    padding-right: 22px;
+    background: #ffffff10
+      url("data:image/svg+xml,%3Csvg width='10' height='6' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='white' fill='none'/%3E%3C/svg%3E")
+      no-repeat right 9px center;
+  }
+  #strength,
+  #mixer label,
+  #mixer button {
+    min-height: 44px;
+  }
+  #mixer label {
+    margin-bottom: 0;
+  }
+  #mixer input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+  }
+  #mixer input[type='range'] {
+    height: 44px;
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 640px) {
+  #tools {
+    bottom: max(var(--bottom), calc((50dvh - 28.125vw) * 0.32));
+    gap: 14px;
+  }
+  #hint {
+    font-size: 13px;
+    color: #d1dce9;
+    background: none;
+  }
+  #rotate {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: #c1cddd;
+    position: absolute;
+    bottom: calc(50% + 28.125vw + 24px);
+    font-size: 13px;
+    letter-spacing: 0.01em;
+    pointer-events: none;
+    transition: opacity 0.4s;
+  }
+  .quiet #rotate,
+  #viewer:has(#tools [aria-expanded='true']) #rotate {
+    opacity: 0;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 740px) {
+  /* Leave the bird in the centre visible when adjusting the wind. */
+  #conditions,
+  #mixer {
+    left: auto;
+    right: 8px;
+  }
+}
+@media (pointer: coarse) and (max-width: 389px) {
+  nav:has(#compare:not([hidden])) #count span {
+    display: none;
+  }
+}
+@media (pointer: coarse) and (max-width: 374px) {
+  nav button {
+    min-width: 40px;
+    padding-inline: 5px;
+  }
+  #count span {
+    display: none;
+  }
+  nav:has(#compare:not([hidden])) button {
+    min-width: 36px;
+  }
+}
+@media (pointer: coarse) and (max-height: 335px) {
+  #conditions,
+  #mixer {
+    padding: 10px 14px;
+  }
+  #conditions:not([hidden]) {
+    gap: 4px 6px;
   }
 }

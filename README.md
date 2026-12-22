@@ -24,6 +24,8 @@ Use Node.js 22.19 or newer and a WebGL 2 browser. Run `npm ci` to install the lo
 
 Controls fade when idle. Move the pointer or tap the screen to reveal them.
 
+On a phone, rotate to landscape for a larger view. The entire flock stays in the same 16:9 frame. Wider screens have narrow side margins. Tap the magnifier to inspect a bird, drag to orbit and tap the magnifier again to return. The view and pause state carry over when you rotate.
+
 ## Check the count
 
 I marked **112 candidate birds**, including **17 uncertain silhouettes** at the edges, behind other birds, or obscured by blur or glare. The photograph does not resolve every bird clearly enough to confirm an exact count. Plumage for indistinct birds is an estimate.
@@ -58,7 +60,7 @@ Use instrumental mode and leave the lyrics empty.
 - [The canopy](src/tree.js) consists of tapered tubes with bark, terminal buds and side shoots. Each numbered grip runs through the matching perch coordinate. Wind and a damped response to takeoff and landing move both the twig and the bird's feet.
 - [The flight planner](src/flight.js) samples paths 24 times a second to stagger the group’s departures. It checks distances between body centres. It does not simulate collisions between every wingtip and twig or guarantee separation when launching individual birds manually.
 - The generated plumage image supplies surface colours. The earlier branch image supplies a blurred background palette. All birds and visible branches use geometry. The reconstruction approximates the printed composition and the shapes remain stylized in close-up.
-- The renderer uses two instanced bird groups and a single canopy mesh. The lens applies depth of field, composites depth-tested weather and breath, then runs FXAA at the drawing buffer resolution. The buffer caps at 2560 pixels wide. Contact shading follows the weight on the perch.
+- The renderer uses two instanced bird groups and a single canopy mesh. The lens applies depth of field, composites depth-tested weather and breath, then runs FXAA at the drawing buffer resolution. The buffer caps at 2560 pixels wide on desktop. Phones render at up to 3× density and 2304 pixels wide, lowering resolution during sustained frame drops and restoring it gradually. Contact shading follows the weight on the perch.
 
 ![Inspecting a perched grandala during snowfall](reference/close-up.jpg)
 

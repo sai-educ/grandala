@@ -5,6 +5,7 @@ import { flyFlock, launch } from './flight.js'
 import { birds } from './birds.js'
 import { soundscape } from './sound.js'
 import { lens } from './lens.js'
+import { mobileResolution, bufferWidth } from './resolution.js'
 import { atmosphere } from './weather.js'
 
 const $ = (selector) => document.querySelector(selector)
@@ -18,6 +19,7 @@ const hint = $('#hint'),
 const pointer = { value: new THREE.Vector2() },
   target = new THREE.Vector2()
 const clock = { value: 0 }
+const touch = matchMedia('(pointer: coarse)')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const air = atmosphere()
 let paused = reducedMotion.matches
@@ -42,10 +44,13 @@ function showControls() {
   viewer.classList.remove('quiet')
   clearTimeout(timer)
   if (reference.hidden && labels.hidden && !paused && $('#mixer').hidden && $('#conditions').hidden)
-    timer = setTimeout(() => {
-      viewer.classList.add('quiet')
-      hint.textContent = ''
-    }, 3300)
+    timer = setTimeout(
+      () => {
+        viewer.classList.add('quiet')
+        hint.textContent = ''
+      },
+      touch.matches ? 2600 : 3300,
+    )
 }
 
 function markBirds() {
@@ -90,7 +95,11 @@ function sync() {
     hint.textContent =
       (comparing ? 'Original photo' : 'Perch map') +
       (labels.hidden ? ' · Tap # to see the count' : ' · Gold marks uncertain birds')
-  } else hint.textContent = focus ? 'Drag to orbit · Tap another bird to focus · Z to return' : ''
+  } else if (focus) {
+    hint.textContent = touch.matches
+      ? 'Drag to orbit · Tap another bird to focus'
+      : 'Drag to orbit · Tap another bird to focus · Z to return'
+  } else hint.textContent = ''
   markBirds()
   showControls()
 }
@@ -243,23 +252,31 @@ function controls() {
     }
   }
   canvas.onpointerdown = (e) => {
+    if (!e.isPrimary) return
     canvas.setPointerCapture(e.pointerId)
     dragging = true
     point(e)
     if (focus) orbitStart = { x: e.clientX, y: e.clientY, az: orbit.x, el: orbit.y }
   }
-  canvas.onpointerup = () => {
+  canvas.onpointerup = (e) => {
+    if (!e.isPrimary) return
     if (focus && orbitStart && !orbitStart.moved && hovering) {
       focus = hovering
       changed = true
     }
     orbitStart = null
   }
-  canvas.onpointermove = point
-  canvas.onlostpointercapture = () => {
-    dragging = false
-    orbitStart = null
+  canvas.onpointermove = (e) => {
+    if (e.isPrimary) point(e)
   }
+  function cancelDrag() {
+    dragging = false
+    orbitStart = hovering = null
+    target.set(0, 0)
+  }
+  canvas.onpointercancel = canvas.onlostpointercapture = cancelDrag
+  window.addEventListener('blur', cancelDrag)
+  window.addEventListener('resize', cancelDrag)
   canvas.onpointerleave = () => {
     hovering = null
     target.set(0, 0)
@@ -270,21 +287,30 @@ function controls() {
 
 async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false })
-  const resize = () => {
-    const width = Math.min(
-      2560,
-      Math.round(canvas.clientWidth * THREE.MathUtils.clamp(devicePixelRatio, 1.35, 2)),
-    )
+  const mobile = touch.matches && matchMedia('(max-width: 1024px), (max-height: 500px)').matches
+  const quality = mobileResolution()
+  let cssWidth = canvas.getBoundingClientRect().width
+  let pendingWidth = cssWidth
+  let resizeAt = 0
+  function resize() {
+    const width = bufferWidth(cssWidth, devicePixelRatio, quality.ceiling, mobile)
+    if (width === canvas.width) return
     renderer.setSize(width, Math.round((width * 9) / 16), false)
+    changed = true
   }
-  new ResizeObserver(resize).observe(canvas)
+  // CSS fits the scene immediately. Coalesce browser chrome changes so a
+  // rotation only reallocates the depth and FXAA buffers once, before a draw.
+  new ResizeObserver(([entry]) => {
+    pendingWidth = entry.contentRect.width
+    resizeAt = performance.now() + (mobile ? 100 : 0)
+  }).observe(canvas)
   resize()
   const [plate, image] = await Promise.all([
     new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'branches.webp'),
     new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'poses.webp'),
   ])
   image.flipY = false
-  const small = matchMedia('(max-width: 900px)').matches
+  const small = mobile || matchMedia('(max-width: 900px)').matches
   const canopy = tree(clock, small, air.wind)
   const rig = birds(image, small, clock, air.wind)
   const render = lens(renderer, plate, air, small)
@@ -293,13 +319,21 @@ async function start() {
   let last = performance.now()
   let frozen = false
   renderer.setAnimationLoop((now) => {
-    const step = Math.max(0, Math.min(0.1, (now - last) / 1000))
+    const dt = (now - last) / 1000
+    const step = Math.max(0, Math.min(0.1, dt))
     last = now
     if (!reference.hidden) {
       frozen = false
       return
     }
     const playing = !paused && labels.hidden
+    if (pendingWidth > 0 && pendingWidth !== cssWidth && now >= resizeAt) {
+      cssWidth = pendingWidth
+      quality.reset()
+      resize()
+    } else if (mobile && playing && !document.hidden && quality.sample(dt)) {
+      resize()
+    }
     if (!playing && !changed && frozen === canvas.width + ':' + labels.hidden) return
     changed = false
     frozen = playing ? false : canvas.width + ':' + labels.hidden
