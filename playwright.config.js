@@ -11,7 +11,7 @@ export default defineConfig({
       url: 'http://127.0.0.1:5197',
     },
     {
-      command: 'npm run preview -- --host 127.0.0.1 --port 4197 --strictPort',
+      command: 'npm run preview -- --host 127.0.0.1 --port 4197 --strictPort --bypass-lock',
       url: 'http://127.0.0.1:4197',
     },
   ],

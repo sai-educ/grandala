@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { flock, W, H } from './roost.js'
+import { flock, W, H, skull, billLength } from './roost.js'
 
 const { sin, cos, PI } = Math
 const { smoothstep, damp, euclideanModulo } = THREE.MathUtils
@@ -37,13 +37,13 @@ export function billTip(b, tip, axis) {
   const angle = m.nod - m.gape * 0.38
   axis.set(cos(angle) * cos(m.turn), sin(angle), -cos(angle) * sin(m.turn))
   axis.applyAxisAngle(zAxis, -m.pitch).applyEuler(rotation)
-  const reach = 24 * cos(m.gape * 0.5)
+  const reach = billLength * cos(m.gape * 0.5)
   const x = 12 * cos(m.nod) + reach * cos(angle) - 1.6 * sin(angle)
   const y = 12 * sin(m.nod) + reach * sin(angle) + 1.6 * cos(angle)
   tip
     .set(x * cos(m.turn), y, -x * sin(m.turn))
     .applyAxisAngle(zAxis, -m.pitch)
-    .add(headOffset.set(31 + 3 * m.tuck, 8 - 3 * m.tuck, 0))
+    .add(headOffset.set(skull.x + skull.dx * m.tuck, skull.y - skull.dy * m.tuck, 0))
     .applyEuler(rotation)
   tip.multiplyScalar(b.scale).add(m.position)
 }

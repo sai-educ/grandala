@@ -1,11 +1,10 @@
 import * as THREE from 'three'
-import { flock } from './roost.js'
+import { flock, skull, billLength } from './roost.js'
 import { poseAt } from './flight.js'
 
 const { sin, cos, PI } = Math
 // Part numbers are also the joint IDs in the vertex shader.
 const torso = 0,
-  head = 1,
   bill = 2,
   eye = 3,
   glint = 4,
@@ -33,17 +32,6 @@ function anatomy(detail) {
     indices.push(a, b, c, a, c, d)
   }
   function loft(rings, part, n, side = 0) {
-    if (detail && (part === head || part === torso)) {
-      // Round the contours between cross-sections without changing proportions.
-      const samples = []
-      rings.forEach((ring, i) => {
-        if (i === 0 || i === rings.length - 1) samples.push(ring)
-        else
-          for (const direction of [-1, 1])
-            samples.push(ring.map((v, k) => 0.75 * v + 0.25 * rings[i + direction][k]))
-      })
-      rings = samples
-    }
     const first = vertices.length / 3
     rings.forEach(([x, y, z, h, w], i) => {
       for (let j = 0; j < n; j++) {
@@ -54,37 +42,80 @@ function anatomy(detail) {
       }
     })
   }
-  // Unequal dorsal and ventral contours, taper through the rump and nape.
-  loft(
-    [
-      [-48, 4, 0, 0.3, 0.3],
-      [-39, 3, 0, 9, 10],
-      [-28, 1, 0, 15, 16],
-      [-14, -1, 0, 21, 22],
-      [1, -2, 0, 25, 24.5],
-      [13, -2, 0, 24, 23],
-      [24, 1, 0, 20, 19],
-      [31, 4, 0, 15, 16],
-      [37, 8, 0, 9, 10],
-      [40, 9, 0, 0.4, 0.4],
-    ],
-    torso,
-    detail ? 20 : 10,
-  )
-  loft(
-    [
-      [-19, -3, 0, 0.4, 0.4],
-      [-16, -2, 0, 10, 10],
-      [-10, -1, 0, 15, 15],
-      [-3, 0, 0, 17.3, 17],
-      [5, -0.55, 0, 16.2, 15.6],
-      [12, -0.3, 0, 12, 12],
-      [16, 0, 0, 7, 7],
-      [17, 0, 0, 0.2, 0.2],
-    ],
-    head,
-    detail ? 18 : 10,
-  )
+  // A single skin from the vent to the forehead. Each station specifies
+  // length, back, breast, half-width and the contribution of the head joint.
+  // The rear of the crown stays anchored to the nape during a quick look.
+  const profile = [
+    [-54, 3, 2, 0.6, 0],
+    [-43, 8, -4.5, 8, 0],
+    [-30, 13, -11, 14, 0],
+    [-16, 16.7, -18.8, 18.8, 0],
+    [-4, 18, -23.1, 21, 0],
+    [7, 18.3, -24, 21.3, 0],
+    [16, 18, -22, 19.2, 0.018],
+    [23, 18.1, -17.7, 16.9, 0.12],
+    [29, 18.9, -12, 15.1, 0.42],
+    [35, 19.7, -8.9, 14.1, 0.82],
+    [39, 19.5, -7.7, 13.5, 0.98],
+    [44, 17.8, -6, 12, 1],
+    [48, 14.8, -3.2, 9, 1],
+    [51, 10.7, 0.8, 5.7, 1],
+    [52.7, 6.1, 5.3, 0.4, 1],
+  ]
+  const sides = detail ? 24 : 12
+  const samples = detail ? 2 : 1
+  const last = profile.length - 1
+  for (let i = 0; i <= last * samples; i++) {
+    const k = Math.floor(i / samples)
+    // Interpolate the contour without flattening the crown.
+    const row =
+      i % samples === 0
+        ? profile[k]
+        : profile[k].map(
+            (v, j) =>
+              (9 * (v + profile[k + 1][j]) -
+                profile[Math.max(k - 1, 0)][j] -
+                profile[Math.min(k + 2, last)][j]) /
+              16,
+          )
+    const [x, top, bottom, width, weight] = row
+    for (let j = 0; j < sides; j++) {
+      const angle = (2 * PI * j) / sides,
+        c = cos(angle)
+      const y = top + (bottom - top) * (0.5 - 0.5 * c)
+      const skin = THREE.MathUtils.clamp(weight + 0.38 * c * weight * (1 - weight), 0, 1)
+      const id = point([x, y, width * sin(angle)], torso, 1, 0, skin)
+      const prev = j ? id - 1 : id + sides - 1
+      if (i) quad(id, prev, prev - sides, id - sides)
+    }
+  }
+  // Sparse feather tips break up the breast and nape silhouette. Anchor
+  // them to edges of the loft so each follows its own patch of skin.
+  if (detail) {
+    for (let row = 4; row < 22; row++) {
+      for (let j = 0; j < sides; j++) {
+        const a = row * sides + j
+        const b = row * sides + ((j + 1) % sides)
+        const y = vertices[3 * a + 1]
+        if (y > -6 && (y < 12 || row < 13)) continue
+        const r = 0.5 + 0.5 * sin(a * 133.73)
+        const u = 0.18 + 0.57 * r
+        const blend = (array, i, stride) => array[stride * a + i] * (1 - u) + array[stride * b + i] * u
+        const x = blend(vertices, 0, 3),
+          z = blend(vertices, 2, 3)
+        const w = blend(kinds, 3, 4)
+        const lift = (0.3 + 0.58 * r) * (y > 0 ? 0.59 : 1)
+        const tip = point(
+          [x - 1.2 - 1.4 * r, blend(vertices, 1, 3) + lift * Math.sign(y), z * 1.03],
+          torso,
+          1,
+          0,
+          w,
+        )
+        indices.push(b, a, tip)
+      }
+    }
+  }
   // Beak sections from hinge to tip: seam, half-width and the heights
   // of the rounded upper and shallower lower shells. Duplicate the rims
   // so the inner palate has a sharp edge and separate normals.
@@ -92,8 +123,8 @@ function anatomy(detail) {
     [11, -0.65, 5, 3.8, 3],
     [16, 0.1, 4.55, 3.35, 2.45],
     [21, 0.92, 3.18, 2.54, 1.76],
-    [29, 1.61, 1.64, 1.44, 1],
-    [36, 1.6, 0.06, 0.08, 0.06],
+    [27, 1.67, 1.55, 1.35, 0.95],
+    [12 + billLength, 1.6, 0.06, 0.08, 0.06],
   ]
   for (const side of [-1, 1]) {
     const steps = detail ? 8 : 4
@@ -138,9 +169,9 @@ function anatomy(detail) {
     loft(
       [
         [-3, 0, 0, 0.1, 0.1],
-        [-2, 0, 0, 2.4, 1.6],
-        [0, 0, 0, 3, 2],
-        [2, 0, 0, 2.4, 1.6],
+        [-2, 0, 0, 2.05, 1.4],
+        [0, 0, 0, 2.65, 1.85],
+        [2, 0, 0, 2.05, 1.4],
         [3, 0, 0, 0.1, 0.1],
       ],
       eye,
@@ -149,9 +180,9 @@ function anatomy(detail) {
     )
     loft(
       [
-        [-0.7, 0, 0, 0.1, 0.1],
-        [0, 0, 0, 0.68, 0.38],
-        [0.7, 0, 0, 0.1, 0.1],
+        [-0.48, 0, 0, 0.1, 0.1],
+        [0, 0, 0, 0.42, 0.26],
+        [0.48, 0, 0, 0.1, 0.1],
       ],
       glint,
       4,
@@ -162,7 +193,7 @@ function anatomy(detail) {
     for (let i = 0; i <= n; i++) {
       const t = sin((PI * 0.5 * i) / n)
       for (let j = -1; j <= 1; j++) {
-        const width = j * Math.sqrt(1 - 0.88 * t ** 8)
+        const width = j * Math.sqrt(1 - (part === tail ? 0.38 : 0.88) * t ** 8)
         const [p, to] = surface(t, width)
         const idx = point(p, part, shade * (j === 0 ? 1 : 0.85), s, t, to)
         if (i && j > -1) quad(idx, idx - 1, idx - 4, idx - 3)
@@ -172,9 +203,9 @@ function anatomy(detail) {
   for (let j = -3; j <= 3; j++)
     vane(tail, j, 4, 0.67 + 0.07 * cos(j * 5), (t, w) => [
       [
-        -26 - t * (65 - Math.abs(j) * 2.3),
-        2 + 2 * t + 0.8 * cos(j) + 0.65 * (1 - w * w),
-        j * (1.5 + 1.4 * t) + 3.45 * w,
+        -26 - t * (56 + 0.6 * j * j) + 1.45 * w * w,
+        1.4 - t * 2.4 + 0.26 * j * j + 1.37 * (1 - w * w),
+        j * (1.5 + 1.5 * t) + 4.37 * w,
       ],
     ])
   for (const s of [-1, 1]) {
@@ -182,36 +213,40 @@ function anatomy(detail) {
     // Its inner face nests in the thorax while the outer face wraps the primaries.
     loft(
       [
-        [-68, 1, s * 6, 0.3, 0.3],
-        [-60, 1.7, s * 7, 3.2, 1.7],
-        [-48, 2.6, s * 10, 7, 3.8],
-        [-36, 3.7, s * 13, 10.4, 5.2],
-        [-24, 4, s * 16.1, 14, 6.7],
-        [-12, 4.6, s * 18.5, 16.5, 7],
-        [0, 4, s * 20, 17, 7],
-        [9, 4.5, s * 19, 14.7, 6.6],
-        [15, 4, s * 16, 10, 5.9],
-        [20, 5, s * 12, 3, 2],
+        [-78, 2, s * 6, 0.25, 0.25],
+        [-65, 3.7, s * 7.8, 3.4, 1.4],
+        [-48, 5.4, s * 10, 6.1, 2.7],
+        [-36, 6.8, s * 12.8, 8.2, 4.3],
+        [-24, 7.3, s * 15, 10.1, 5.3],
+        [-12, 7.2, s * 17, 11.1, 5.8],
+        [0, 6.1, s * 18, 11.5, 5.6],
+        [8, 5.6, s * 17.1, 9.2, 5.1],
+        [13, 5.1, s * 15.3, 6.5, 4],
+        [16, 5.2, s * 13, 2.2, 1.9],
       ],
       mantle,
-      detail ? 16 : 7,
+      detail ? 16 : 8,
       s,
     )
-    // Overlapping vanes sit just above the folded wing. Individual tips
-    // flex in the breeze and tuck back into the mantle during extension.
-    if (detail)
-      for (let i = 0; i < 7; i++) {
-        const lateral = i / 3 - 1
-        vane(covert, s, 5, 0.9 + 0.05 * cos(i * 5), (t, w) => {
-          const x = -4 - t * (48 - 10 * lateral)
-          const length = -x
-          const y0 = 4.8 - 0.055 * length
-          const arc = lateral * 0.79 + w * 0.204
-          const y = y0 + arc * (18 - 0.226 * length)
-          const z = 21.5 - 0.247 * length + (7.7 - 0.074 * length) * Math.sqrt(1 - arc * arc)
-          return [[x, y, s * (z + 1.1 * t - 0.55 * w * w)]]
-        })
-      }
+    // Long, stepped primary tips close along the sides of the tail. Each
+    // vane hugs the narrowing folded wing before clearing its trailing edge.
+    const foldedCount = detail ? 9 : 6
+    for (let i = 0; i < foldedCount; i++) {
+      const f = i / (foldedCount - 1)
+      vane(covert, s, detail ? 6 : 4, 0.84 + 0.09 * cos(i * 3), (t, w) => {
+        const x = 5 - (83 - 36 * f) * t
+        const a = (f - 0.5) * 1.64 + w * (1.4 / (foldedCount - 1))
+        const r = Math.max(0.02, 1 - ((x + 9) / 70) ** 2)
+        const y = 2 + 4.5 * r + a * (0.4 + 9.2 * r) * (1 - 0.28 * (1 - t) ** 3)
+        const z =
+          6.2 +
+          16.4 * (1 - t * (1 - 0.38 * f)) +
+          2.95 * sin(t * PI) -
+          a * a * (0.48 + 2.5 * r) -
+          0.27 * w * w
+        return [[x, y, s * z]]
+      })
+    }
     // The rachis curves over the breast at rest. The longest primaries
     // project beyond the rump. Smaller coverts overlap the roots.
     const rows = detail ? [10, 10, 10, 9] : [6, 5, 5]
@@ -231,8 +266,8 @@ function anatomy(detail) {
             0.9 * (1 - w * w)
           let a, b
           if (row === 0) {
-            a = 11 - 9 * f - t * (10 + 42 * f)
-            b = 34 + 7 * f + t * (65 - 27 * f * f + 4 * sin(f * PI))
+            a = 11 - 9 * f - t * (21 + 31 * f)
+            b = 34 + 7 * f + t * (78 - 39 * f * f + 4 * sin(f * PI))
           } else if (row === 1) {
             a = 13 - t * (49 + 8 * f)
             b = 5 + 38 * f + t * (5 + 25 * f)
@@ -324,31 +359,45 @@ void main(){
   float spread=flight.x, beat=flight.y, tuck=flight.z, power=flight.w;
   vec3 p=position,n=normal;
   localP=p;
-  if(id==0.){
-    p.yz*=1.+look.w*.024;
-  }else if(id<=4.){
-    if(id==2.){
-      // Both mandibles rotate with the head. Most movement is in the lower one.
-      if(t==3.)p.y-=joint.y*(1.-smoothstep(.0,.23,gape))*1.5;
+  if(id<=4.){
+    vec3 centre=vec3(${skull.x}.+${skull.dx}.*tuck,${skull.y}.-${skull.dy}.*tuck,0.);
+    vec3 rest=p;
+    float skin=id==0.?t:1.;
+    if(id==0.){
+      rest.yz*=1.+look.w*.024+.48*(detail.w-.98)*smoothstep(1.,19.,-p.y);
+      p-=vec3(${skull.x}.,${skull.y}.,0.);
+      p.y-=gape*1.7*smoothstep(0.,14.,p.x)*smoothstep(0.,8.,-p.y);
+    }else if(id==2.){
+      // The tongue rests inside the lower shell until the bill parts.
+      if(t==3.){
+        p.y-=joint.y*(1.-smoothstep(.0,.18,gape))*.91;
+        p=mix(vec3(15.,0.,0.),p,smoothstep(.01,.09,gape));
+      }
       mat2 jaw=turn(gape*(.5*side-.38));
       p.xy=jaw*(p.xy-vec2(12.,0.))+vec2(12.,0.);
       n.xy=jaw*n.xy;
-    }else if(id==1.){
-      p.y-=gape*2.1*smoothstep(1.,13.,p.x)*smoothstep(0.,8.,-p.y);
-    }else if(id>=3.){
-      if(id==4.)p+=vec3(.8,1.1,side*1.89);
+    }else{
+      if(id==4.)p+=vec3(.66,.91,side*1.72);
       p.y*=1.-look.z*.98;
-      p+=vec3(6.,2.2,side*14.15);
+      p+=vec3(5.4,1.65,side*11.95);
     }
     p.xy=turn(look.y)*p.xy;
     p.xz=turn(-look.x)*p.xz;
     p.xy=turn(-pose.x)*p.xy;
-    n.xy=turn(look.y)*n.xy;
-    n.xz=turn(-look.x)*n.xz;
-    n.xy=turn(-pose.x)*n.xy;
-    p+=vec3(31.+3.*tuck,8.-3.*tuck,0.);
+    n.xy=turn(look.y*skin)*n.xy;
+    n.xz=turn(-look.x*skin)*n.xz;
+    n.xy=turn(-pose.x*skin)*n.xy;
+    p=mix(rest,centre+p,skin);
+    // As the bird sits up the throat feathers bridge the angle between
+    // the breast and the lower jaw. Leave the bill and the crown rigid.
+    if(id==0.){
+      float throat=smoothstep(12.,35.,localP.x)*(1.-smoothstep(35.,51.,localP.x))
+        *smoothstep(0.,12.,5.-localP.y);
+      float chin=throat*(1.-tuck);
+      p.xy+=turn(-pose.x)*vec2(3.35+5.15*pose.x,-2.6)*chin;
+    }
   }else if(id==5.){
-    p.z+=detail.x*t*side*5.;
+    p.z+=detail.x*t*side*3.7;
     p.xy=turn(detail.y)*(p.xy-vec2(-26.,2.))+vec2(-26.,2.);
   }else if(id==6.){
     float arm=min(abs(extended.z),43.), wrist=max(abs(extended.z)-43.,0.);
@@ -369,7 +418,8 @@ void main(){
     n.y+=flutter*.22;
     p*=1.-smoothstep(.01,.24,spread);
   }else if(id==9.){
-    p=mix(p,vec3(13.+p.x*.47,5.+p.z*side*.12,side*(17.-p.x*.25+p.y*.6)),spread);
+    // Draw the folded cover into the shoulder as the flight feathers take over.
+    p=mix(p,vec3(1.,4.,side*10.),smoothstep(.0,.64,spread));
   }
   vec4 v=instanceMatrix*vec4(p,1.);
   // Feather roots stay attached. Air pressure bends the exposed tips and
@@ -378,6 +428,7 @@ void main(){
     vec3 shaft=normalize(instanceMatrix[0].xyz);
     float tail=float(id==5.);
     float along=id==6.?t:clamp((12.-position.x)/82.,0.,1.);
+    if(id>=9.)along*=1.-spread;
     float angleOfAttack=dot(shaft,vec3(wind,0.,0.));
     float phase=clock*3.1-v.x*.038*sign(wind)+v.y*.023-2.*along;
     float ripple=.65*sin(phase)+.35*sin(phase*1.78+side*.72);
@@ -424,14 +475,23 @@ void main(){
   float light=.83+.30*dot(n,normalize(vec3(-.42,.84,.45)));
   float rim=pow(1.-clamp(dot(n,viewDir),0.,1.),3.)*smoothstep(-.45,.8,n.y);
   vec3 rgb;
-  if(id<1.5){
+  if(id==0.){
     vec2 uv=vec2(541.-localP.z*2.64,927.-localP.x*2.37+localP.y*.48);
-    if(id==1.)uv=vec2(532.-localP.z*1.68,822.-localP.y*1.35-localP.x*.15);
+    vec3 face=localP-vec3(${skull.x}.,${skull.y}.,0.);
+    vec2 headUV=vec2(131.-face.x*1.3+.71*abs(face.z),812.-face.y*1.39);
     uv.y-=male*727.;
+    headUV.y-=male*697.;
     if(male>.5)uv.x+=11.;
+    else uv=vec2(541.-localP.z*3.12,918.-localP.x*2.15+localP.y*.44);
     rgb=sampleAt(uv);
-    if(id==0.)rgb=mix(rgb,sampleAt(vec2(144.-localP.x*1.09,136.+(1.-male)*694.+localP.z*1.67)),.6*smoothstep(5.,24.,localP.y));
-    if(id==0.)rgb*=1.-.28*smoothstep(10.,31.,localP.x)*smoothstep(-18.,8.,localP.y);
+    rgb=mix(rgb,sampleAt(vec2(144.-localP.x*1.09,136.+(1.-male)*694.+localP.z*1.67)),.6*smoothstep(5.,24.,localP.y));
+    rgb=mix(rgb,sampleAt(headUV),grain.x);
+    // Fade the vent into the tail before the body UV reaches the feet.
+    rgb=mix(rgb,mix(vec3(.29,.24,.21),vec3(.036,.061,.19),male),1.-smoothstep(-34.,-14.,localP.x));
+    // A dark, narrow line of feathers runs from each eye to the bill.
+    float lore=(1.-smoothstep(0.25,2.7,abs(face.y-1.6+.09*(face.x-5.))))*smoothstep(-1.,7.,face.x);
+    rgb=mix(rgb,vec3(.026,.03,.061),lore*(.38+.52*male)*smoothstep(2.,9.,abs(face.z)));
+    rim*=1.-lore;
   }else if(id==2.){
     float upper=step(0.,plumage.y);
     vec2 naris=(localP.xy-vec2(19.7,1.85))*vec2(.68,1.85);
@@ -446,12 +506,28 @@ void main(){
   }else if(id<=4.){
     rgb=id==4.?vec3(.99):vec3(.032,.027,.035)+vec3(.10,.075,.041)*smoothstep(1.75,2.6,length(localP.xy));
   }else if(id>=9.){
-    float u=clamp((16.-localP.x)/84.,0.,1.);
+    float u=clamp((16.-localP.x)/94.,0.,1.);
     vec2 uv=vec2(141.+u*154.-localP.y*.44,512.+92.*u-localP.y*1.84);
     uv+=vec2(714.-u*12.,0.)*(1.-male);
     rgb=sampleAt(uv);
-    if(id==10.)rgb*=.4+.62*plumage.y;
-    rgb*=.94+.05*cos(localP.y*1.63-localP.x*.22);
+    if(male<.5)rgb=min(rgb,vec3(.43,.40,.39));
+    // Blend the leading shoulder feathers into the body plumage.
+    float shoulder=smoothstep(1.,14.,localP.x+.85*sin(localP.y*2.));
+    vec2 scapula=vec2(541.-sign(localP.z)*44.+11.*male,927.-male*727.-localP.x*2.37+localP.y*.48);
+    rgb=mix(rgb,sampleAt(scapula),.68*shoulder);
+    vec3 flightColour=mix(vec3(.177,.145,.137),vec3(.055,.066,.115),male);
+    float primaries=smoothstep(.15,.48,u+.01*(6.-localP.y));
+    rgb=mix(rgb,flightColour,primaries*.74);
+
+    float vane=cos(localP.y*2.12-localP.x*.21);
+    rgb*=.97+.12*vane;
+    if(id==10.)rgb*=.82+.32*plumage.y;
+    if(male<.5){
+      float bar=localP.x+1.1*vane;
+      vec2 mark=vec2((bar+22.)*.25,(localP.y-4.-.26*(bar+22.))*.42);
+      vec2 mark2=vec2((bar+32.)*.21,(localP.y-8.-.2*(bar+32.))*.58);
+      rgb=mix(rgb,vec3(.87,.84,.81),.81*(1.-smoothstep(.47,1.1,min(length(mark),length(mark2)))));
+    }
   }else if(id<=6.){
     vec2 uv=vec2(187.-localP.x*1.78,175.-localP.y*1.35-localP.x*1.05);
     if(male<.5)uv+=vec2(-10.,691.);
@@ -462,16 +538,16 @@ void main(){
     if(male<.5&&id==6.&&plumage.y>.67)rgb+=vec3(.38,.37,.34)*smoothstep(.92,.98,grain.x);
     light=mix(light,.81,.84);
   }else rgb=vec3(.135,.106,.091);
-  if(id<=1.||id==9.){
+  if(id==0.||id==9.){
     // Fine barb contrast follows the local plumage instead of the camera.
     vec2 featherUV=vec2(localP.z+.5*localP.y,localP.x-.3*localP.y);
-    vec2 offset=fract(featherUV/10.);
+    vec2 offset=.5+.49*sin(featherUV*vec2(.56,.33));
     vec3 fiber=sampleAt(vec2(492.,171.)+offset*vec2(96.,58.));
     rgb*=1.+(fiber.b-.38)*.79;
   }
-  float noise=fract(sin(dot(floor(worldP*2.),vec3(21.34,34.31,55.12)))*4527.);
+  float noise=fract(sin(dot(floor(localP*3.),vec3(21.34,34.31,55.12)))*4527.);
   rgb*=light*plumage.w;
-  rgb+=vec3(.23,.255,.29)*rim+vec3((noise-.5)*.063);
+  rgb+=vec3(.19,.215,.26)*rim+vec3((noise-.5)*.063);
   gl_FragColor=vec4(rgb,gl_FragCoord.z);
 }`
 

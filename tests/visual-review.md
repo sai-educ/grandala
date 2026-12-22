@@ -5,11 +5,11 @@ The [wide view](../reference/preview.jpg) and [snow close-up](../reference/close
 | Area | Observations |
 | --- | --- |
 | Composition | 112 marked positions, including 17 uncertain silhouettes. Branches follow hand-routed curves and differ in places from the calendar. |
-| Models | Orbit reveals the folded wing, shoulders, toes and back. Some feather transitions remain visible in close-up. |
+| Models | The crown flows into the back as the head turns. Folded wings taper toward the forked tail, then tuck into the shoulders as flight feathers spread. Some feather transitions remain visible in close-up. |
 | Motion | Birds bank, brake and load the twig on contact. Feather tips move with gusts while the feet stay on the moving perch. |
 | Weather | Rain slants with the breeze, snow drifts slowly and faint puffs of breath leave the bill. Switching direction eases through calm. |
 | Rendering | The lens softens distant birds and branches. A separate pass overlays weather and FXAA smooths the result. |
-| Performance | A snow and flock flight frame recorded six draw calls, five geometries, four textures and 397,292 triangles. The count varies with weather and visible breath. |
+| Performance | A snow and flock flight frame recorded six draw calls, five geometries, four textures and 447,224 triangles. The count varies with weather and visible breath. |
 
 Run `npm test` and `npm run test:browser`. The latter builds the static site and captures rest, touch flight in portrait and landscape, weather, orbit, a close-up, flock movement and return. The marked source capture requires the private local JPEG. Keep the test output directory private.
 
@@ -35,4 +35,4 @@ The script starts with an iPhone 14 preset. It verifies that the rotation tip su
 | Chromium median frame interval | 16.7 ms | 16.7 ms |
 | Toolbar after touch and idle | Visible | Hidden |
 
-These are 60-frame samples of animation callback intervals on an Apple M1 Pro running mobile browser emulation. The flight sample used six draw calls and approximately 308,000 triangles. The articulated bills increase that figure to about 313,000 with the same six draws. Physical iPhone GPU performance, thermal throttling and Safari toolbar animations require device testing.
+These are 60-frame samples of animation callback intervals on an Apple M1 Pro running mobile browser emulation. The flight sample used six draw calls and approximately 308,000 triangles. With articulated bills and the revised body and feather geometry, a repeat WebKit run used about 349,000 triangles in six draws. The median landscape interval during snow and flight was 17 ms at 2080 × 1170. Physical iPhone GPU performance, thermal throttling and Safari toolbar animations require device testing.

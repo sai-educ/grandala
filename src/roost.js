@@ -5,6 +5,10 @@ export const W = 1672,
   H = (W * 9) / 16
 const { sin, cos } = Math
 
+// Local head pivot and its forward shift during flight, shared with the breath emitter.
+export const skull = { x: 36, y: 5, dx: 3, dy: 3 }
+export const billLength = 20
+
 // Headings are measured from +X. Negative angles face the camera.
 const headings = [0, -167, -80, 65, -145, -162, 145, -156, -126, -168, -96, 72, -148]
 const pitches = [0, 0.44, 1.16, 0.98, 0.76, 0.57, 0.77, 0.67, 0.89, 0.56, 1.09, 0.94, 0.64]

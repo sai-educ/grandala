@@ -56,6 +56,8 @@ Use instrumental mode and leave the lyrics empty.
 
 ## Rendering and movement
 
+The silhouette is based on [field photographs of male and female Grandalas](https://www.shanghaibirding.com/tag/grandala/). A continuous mesh joins the breast, throat and crown as the head turns. Dark folded wings reach nearly to the shallow fork of the tail. Females have two pale wing markings. The proportions are visual estimates. The field photographs are not bundled with the site.
+
 - Each Grandala has a three-dimensional body, turning head, blinking eyes, hinged upper and lower bill, wing coverts, individual flight feathers, tail fan and gripping toes. The two levels of detail share a pose system throughout takeoff, banking, braking and touchdown. [Codevember Day 12, Feather](https://github.com/acher249/codevember-2026/tree/main/12-feather) inspired the wing articulation.
 - [The canopy](src/tree.js) consists of tapered tubes with bark, terminal buds and side shoots. Each numbered grip runs through the matching perch coordinate. Wind and a damped response to takeoff and landing move both the twig and the bird's feet.
 - [The flight planner](src/flight.js) samples paths 24 times a second to stagger the group’s departures. It checks distances between body centres. It does not simulate collisions between every wingtip and twig or guarantee separation when launching individual birds manually.
@@ -66,7 +68,7 @@ Use instrumental mode and leave the lyrics empty.
 
 ## Verification
 
-Run `npm test` to check the count, grip span, moving branch contact, flight paths, weather cycle, wind reversal and stereo loop seam. For browser tests, install Playwright Chromium with `npx playwright install chromium` if needed, then run `npm run test:browser`. The tests start temporary local servers and exercise flight, pause, orbit, numbering, weather, sound and local audio replacement. On machines with the local JPEG, the development test also checks the original image. Screenshots in `test-results/` may contain that private photo and are ignored by Git.
+Run `npm test` to check the continuous body mesh, wing and tail proportions, count, grip span, moving branch contact, flight paths, weather cycle, wind reversal and stereo loop seam. For browser tests, install Playwright Chromium with `npx playwright install chromium` if needed, then run `npm run test:browser`. The tests start temporary local servers and exercise flight, pause, orbit, numbering, weather, sound and local audio replacement. On machines with the local JPEG, the development test also checks the original image. Screenshots in `test-results/` may contain that private photo and are ignored by Git.
 
 Browser checks use Chromium with touch emulation at 1280 × 800, 390 × 844 and 844 × 390. See [visual review](tests/visual-review.md) for details.
 
