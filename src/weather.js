@@ -32,15 +32,23 @@ const rotation = new THREE.Euler()
 export function billTip(b, tip, axis) {
   const m = b.motion
   rotation.set(m.bank, m.yaw, m.pitch, 'YZX')
-  axis.set(cos(m.nod) * cos(m.turn), sin(m.nod), -cos(m.nod) * sin(m.turn))
+  // Aim halfway between the two jaws. The hinge sits 12 units from the
+  // skull centre and the closed seam rises 1.6 units towards the tip.
+  const angle = m.nod - m.gape * 0.38
+  axis.set(cos(angle) * cos(m.turn), sin(angle), -cos(angle) * sin(m.turn))
   axis.applyAxisAngle(zAxis, -m.pitch).applyEuler(rotation)
+  const reach = 24 * cos(m.gape * 0.5)
+  const x = 12 * cos(m.nod) + reach * cos(angle) - 1.6 * sin(angle)
+  const y = 12 * sin(m.nod) + reach * sin(angle) + 1.6 * cos(angle)
   tip
-    .set(31 + 3 * m.tuck, 8 - 3 * m.tuck, 0)
+    .set(x * cos(m.turn), y, -x * sin(m.turn))
+    .applyAxisAngle(zAxis, -m.pitch)
+    .add(headOffset.set(31 + 3 * m.tuck, 8 - 3 * m.tuck, 0))
     .applyEuler(rotation)
-    .addScaledVector(axis, 36)
   tip.multiplyScalar(b.scale).add(m.position)
 }
 const zAxis = new THREE.Vector3(0, 0, 1)
+const headOffset = new THREE.Vector3()
 
 // One draw for wind-borne motes, streaks, rain, snow and condensed breath.
 // The first three use a volume around the viewer. Puffs use world coordinates.
@@ -186,10 +194,9 @@ export function weatherLayer(air, depth, small) {
     const cold = 0.72 * rain + snow
     let wisps = 0
     for (const b of flock) {
-      const period = 3.45 + 0.8 * sin(b.phase * 5)
       for (const [i, puff] of puffs[b.i].entries()) {
-        const since = euclideanModulo(t + b.phase * 4 - i * 0.076, period)
-        if (since < dt && !b.motion.airborne && cold > 0.02) {
+        const since = b.motion.exhale - i * 0.076
+        if (since >= 0 && since < dt && !b.motion.airborne && cold > 0.02) {
           billTip(b, puff.p, puff.dir)
           puff.life = 1
         }

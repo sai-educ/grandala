@@ -85,17 +85,55 @@ function anatomy(detail) {
     head,
     detail ? 18 : 10,
   )
-  loft(
-    [
-      [11, -0.6, 0, 3.3, 5],
-      [16, 0.2, 0, 2.95, 4.5],
-      [21, 1.25, 0, 2.2, 3.1],
-      [29, 2, 0, 1.2, 1.5],
-      [36, 1.8, 0, 0.18, 0.16],
-    ],
-    bill,
-    8,
-  )
+  // Beak sections from hinge to tip: seam, half-width and the heights
+  // of the rounded upper and shallower lower shells. Duplicate the rims
+  // so the inner palate has a sharp edge and separate normals.
+  const sections = [
+    [11, -0.65, 5, 3.8, 3],
+    [16, 0.1, 4.55, 3.35, 2.45],
+    [21, 0.92, 3.18, 2.54, 1.76],
+    [29, 1.61, 1.64, 1.44, 1],
+    [36, 1.6, 0.06, 0.08, 0.06],
+  ]
+  for (const side of [-1, 1]) {
+    const steps = detail ? 8 : 4
+    sections.forEach(([x, seam, w, upper, lower], i) => {
+      const width = side > 0 ? w : w * 0.94
+      if (side < 0 && i === sections.length - 1) x -= 0.7
+      for (let j = 0; j <= steps; j++) {
+        const a = (PI * j) / steps
+        const y = seam + (side > 0 ? upper : -lower) * sin(a)
+        const id = point([x, y, width * cos(a)], bill, side, side)
+        if (i && j) quad(id, id - 1, id - steps - 4, id - steps - 3)
+      }
+      const rim = point([x, seam, width], bill, side, side, 1)
+      point([x, seam, -width], bill, side, side, 1)
+      if (i) quad(rim, rim + 1, rim - steps - 2, rim - steps - 3)
+    })
+  }
+  // Flexible corners close the gap between the mandibles at the throat.
+  // The inner edge recedes behind the lip as the bill opens.
+  for (const s of [-1, 1]) {
+    const cheek = point([12, -0.45, s * 4.5], bill, 0, 1, 2)
+    const top = point([21, 0.92, s * 3.1], bill, 1, 1, 2)
+    const corner = point([18, 0.45, s * 3.8], bill, 0.5, 0, 2)
+    const bottom = point([21, 0.92, s * 2.94], bill, 1, -1, 2)
+    indices.push(cheek, top, corner, cheek, corner, bottom)
+    if (s === 1) quad(corner - 4, corner, cheek, cheek - 4)
+  }
+  for (const [x, y, w, h] of [
+    [15, 0, 2.6, 1.3],
+    [21, 0.92, 1.9, 1.1],
+    [27, 1.48, 0.12, 0.28],
+  ]) {
+    const left = point([x, y, -w], bill, 0, -1, 3)
+    point([x, y + h, 0], bill, 1, -1, 3)
+    point([x, y, w], bill, 0, -1, 3)
+    if (x > 15) {
+      quad(left - 3, left - 2, left + 1, left)
+      quad(left - 2, left - 1, left + 2, left + 1)
+    }
+  }
   for (const s of [-1, 1]) {
     loft(
       [
@@ -275,6 +313,7 @@ function anatomy(detail) {
 const vertexShader = `
 uniform float clock, wind;
 attribute vec3 extended;
+attribute float gape;
 attribute vec4 joint,look,flight,pose,detail;
 varying vec3 localP,worldP,worldN;
 varying vec4 plumage;
@@ -288,10 +327,18 @@ void main(){
   if(id==0.){
     p.yz*=1.+look.w*.024;
   }else if(id<=4.){
-    if(id>=3.){
+    if(id==2.){
+      // Both mandibles rotate with the head. Most movement is in the lower one.
+      if(t==3.)p.y-=joint.y*(1.-smoothstep(.0,.23,gape))*1.5;
+      mat2 jaw=turn(gape*(.5*side-.38));
+      p.xy=jaw*(p.xy-vec2(12.,0.))+vec2(12.,0.);
+      n.xy=jaw*n.xy;
+    }else if(id==1.){
+      p.y-=gape*2.1*smoothstep(1.,13.,p.x)*smoothstep(0.,8.,-p.y);
+    }else if(id>=3.){
       if(id==4.)p+=vec3(.8,1.1,side*1.89);
       p.y*=1.-look.z*.98;
-      p+=vec3(6.,2.2,side*15.25);
+      p+=vec3(6.,2.2,side*14.15);
     }
     p.xy=turn(look.y)*p.xy;
     p.xz=turn(-look.x)*p.xz;
@@ -386,7 +433,16 @@ void main(){
     if(id==0.)rgb=mix(rgb,sampleAt(vec2(144.-localP.x*1.09,136.+(1.-male)*694.+localP.z*1.67)),.6*smoothstep(5.,24.,localP.y));
     if(id==0.)rgb*=1.-.28*smoothstep(10.,31.,localP.x)*smoothstep(-18.,8.,localP.y);
   }else if(id==2.){
-    rgb=vec3(.075,.068,.082)+.102*smoothstep(.4,1.8,localP.y);
+    float upper=step(0.,plumage.y);
+    vec2 naris=(localP.xy-vec2(19.7,1.85))*vec2(.68,1.85);
+    rgb=vec3(.077,.071,.085)+.08*upper+.044*max(0.,n.y);
+    rgb*=1.-.7*upper*(1.-smoothstep(.48,1.,length(naris)));
+    if(grain.x>.5){
+      rgb=vec3(.29,.10,.075)*(1.-.76*smoothstep(20.,34.,localP.x));
+      if(grain.x>1.5)rgb=mix(vec3(.19,.053,.051),vec3(.60,.31,.16),plumage.y);
+      if(grain.x>2.5)rgb=mix(vec3(.36,.1,.08),vec3(.70,.33,.25),plumage.y);
+      rim*=.1;
+    }
   }else if(id<=4.){
     rgb=id==4.?vec3(.99):vec3(.032,.027,.035)+vec3(.10,.075,.041)*smoothstep(1.75,2.6,length(localP.xy));
   }else if(id>=9.){
@@ -435,19 +491,21 @@ export function birds(atlas, small, clock, wind) {
     mesh.frustumCulled = false
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     group.add(mesh)
-    const attributes = ['look', 'flight', 'pose', 'detail'].map((name) => {
-      const a = new THREE.InstancedBufferAttribute(new Float32Array(4 * list.length), 4)
+    const attributes = ['look', 'flight', 'pose', 'detail', 'gape'].map((name) => {
+      const size = name === 'gape' ? 1 : 4
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(size * list.length), size)
       g.setAttribute(name, a.setUsage(THREE.DynamicDrawUsage))
       return a
     })
     return { mesh, list, attributes }
   })
-  function update(now, inspect) {
+  function update(now, inspect, cold) {
     let active = 0
     for (const { mesh, list, attributes } of batches) {
-      const [look, flight, pose, detail] = attributes
+      const [look, flight, pose, detail, gape] = attributes
       list.forEach((b, i) => {
-        const m = poseAt(b, now, inspect, wind.value)
+        const m = poseAt(b, now, inspect, wind.value, cold)
+        gape.setX(i, m.gape)
         if (m.airborne) active++
         model.position.copy(m.position)
         model.rotation.set(m.bank, m.yaw, m.pitch, 'YZX')

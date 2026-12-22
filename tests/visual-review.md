@@ -15,7 +15,7 @@ Run `npm test` and `npm run test:browser`. The latter builds the static site and
 
 The audio test checks the loop points of the decoded MP3, samples the output bus, mutes it, switches to a generated WAV and restores the soundtrack. The unit test checks the crossfade seam on both channels. Physical phones and speaker playback remain untested. The browser resize test keeps desktop geometry. Phones and initial loads at widths up to 900 CSS pixels use lower geometry detail.
 
-Vite reports a size warning for the main JavaScript bundle at about 598 kB before gzip and 157 kB after compression. The site serves the MP3 separately on first interaction.
+Vite reports a size warning for the main JavaScript bundle at about 600 kB before gzip and 158 kB after compression. The site serves the MP3 separately on first interaction.
 
 ## iPhone rotation and performance
 
@@ -26,7 +26,7 @@ node tests/mobile.mjs http://127.0.0.1:4173/ phone-webkit webkit
 node tests/mobile.mjs http://127.0.0.1:4173/ phone-chromium chromium
 ```
 
-The script starts with an iPhone 14 preset. It checks the canvas dimensions, toolbar width, touch target sizes, idle fade, weather, audio panel, pause and close-up across rotations. The short landscape view is 667 × 287. The wide landscape view is 932 × 430. The captures in `test-results/` use the emulated device pixel ratio. The flock moves continuously, so compare the framing and controls visually rather than requiring an exact pixel match.
+The script starts with an iPhone 14 preset. It verifies that the rotation tip survives inactivity and dismisses on rotation or an explicit tap. It checks the canvas dimensions, toolbar width, touch target sizes, idle fade, weather, audio panel, pause and close-up across rotations. The short landscape view is 667 × 287. The wide landscape view is 932 × 430. The captures in `test-results/` use the emulated device pixel ratio. The flock moves continuously, so compare the framing and controls visually rather than requiring an exact pixel match.
 
 | 844 × 390 landscape, snow and flock flight | Before | After |
 | --- | --- | --- |
@@ -35,4 +35,4 @@ The script starts with an iPhone 14 preset. It checks the canvas dimensions, too
 | Chromium median frame interval | 16.7 ms | 16.7 ms |
 | Toolbar after touch and idle | Visible | Hidden |
 
-These are 60-frame samples of animation callback intervals on an Apple M1 Pro running mobile browser emulation. The flight sample used six draw calls and approximately 308,000 triangles. Physical iPhone GPU performance, thermal throttling and Safari toolbar animations require device testing.
+These are 60-frame samples of animation callback intervals on an Apple M1 Pro running mobile browser emulation. The flight sample used six draw calls and approximately 308,000 triangles. The articulated bills increase that figure to about 313,000 with the same six draws. Physical iPhone GPU performance, thermal throttling and Safari toolbar animations require device testing.

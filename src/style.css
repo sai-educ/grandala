@@ -402,22 +402,40 @@ button:not(.active) .on {
     color: #d1dce9;
     background: none;
   }
-  #rotate {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    color: #c1cddd;
+  #rotate:not([hidden]) {
     position: absolute;
-    bottom: calc(50% + 28.125vw + 24px);
-    font-size: 13px;
-    letter-spacing: 0.01em;
-    pointer-events: none;
-    transition: opacity 0.4s;
+    inset: env(safe-area-inset-top) 0 calc(50% + 28.125vw);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    color: #c1cddd;
+    font-size: clamp(12px, 3.3vw, 14px);
+    text-align: center;
   }
-  .quiet #rotate,
-  #viewer:has(#tools [aria-expanded='true']) #rotate {
-    opacity: 0;
+  #rotate svg {
+    width: 36px;
+    height: 36px;
+    color: #bacff9;
+    margin-bottom: 8px;
+  }
+  #rotate strong {
+    font-size: 21px;
+    color: white;
+    letter-spacing: -0.025em;
+    font-weight: 550;
+    margin-bottom: 5px;
+  }
+  #portrait {
+    color: #d3e2ff;
+    min-height: 44px;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+@media (max-height: 580px) {
+  #rotate svg {
+    display: none;
   }
 }
 @media (pointer: coarse) and (orientation: landscape) and (min-width: 740px) {

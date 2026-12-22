@@ -110,6 +110,22 @@ function closeWeather() {
 }
 
 function controls() {
+  const portrait = matchMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 640px)')
+  const prompt = $('#rotate')
+  if (portrait.matches) {
+    const dismiss = () => {
+      prompt.hidden = true
+      portrait.removeEventListener('change', dismiss)
+      viewer.removeEventListener('pointerdown', onTouch)
+    }
+    function onTouch(e) {
+      if (!prompt.contains(e.target)) dismiss()
+    }
+    $('#portrait').onclick = dismiss
+    viewer.addEventListener('pointerdown', onTouch)
+    portrait.addEventListener('change', dismiss)
+  } else prompt.hidden = true
+
   $('#wind').onclick = () => {
     if ($('#conditions').hidden) {
       sound.close()
@@ -344,7 +360,7 @@ async function start() {
     }
     for (const b of flock)
       b.interest = THREE.MathUtils.damp(b.interest, hovering === b && playing ? 1 : 0, 12, step)
-    const active = rig.update(clock.value, !labels.hidden)
+    const active = rig.update(clock.value, !labels.hidden, air.wet.value.y + 0.72 * air.wet.value.x)
     for (const b of flock) {
       const index = (b.i + 1) * 2
       canopy.weights[index] = 1 - b.motion.tuck

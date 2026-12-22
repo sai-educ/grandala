@@ -10,13 +10,15 @@
   </head>
   <body>
     <main id="viewer" aria-label="Grandala flock simulation">
-      <div id="rotate">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="2" y="11" width="16" height="10" rx="2" />
-          <path d="M14.5 15v2M21 11a9 9 0 0 0-9-9m6 7 3 3 2-3" />
+      <aside id="rotate" aria-label="Viewing tip">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <rect x="4" y="15" width="26" height="16" rx="3" />
+          <path d="M25.5 21v4M32 11A14 14 0 0 0 18 3M27 10l5 2 2-5" />
         </svg>
-        Rotate for a wider view
-      </div>
+        <strong>Rotate to landscape</strong>
+        <span>Turn your phone for a wider view of the flock.</span>
+        <button id="portrait">Continue in portrait</button>
+      </aside>
       <div id="stage">
         <canvas
           tabindex="0"

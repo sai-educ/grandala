@@ -24,7 +24,7 @@ Use Node.js 22.19 or newer and a WebGL 2 browser. Run `npm ci` to install the lo
 
 Controls fade when idle. Move the pointer or tap the screen to reveal them.
 
-On a phone, rotate to landscape for a larger view. The entire flock stays in the same 16:9 frame. Wider screens have narrow side margins. Tap the magnifier to inspect a bird, drag to orbit and tap the magnifier again to return. The view and pause state carry over when you rotate.
+On a phone, rotate for a larger view or tap **Continue in portrait**. The prompt stays above the scene until you rotate or interact. The entire flock stays in the same 16:9 frame. Wider screens have narrow side margins. Tap the magnifier to inspect a bird, drag to orbit and tap the magnifier again to return. The view and pause state carry over when you rotate.
 
 ## Check the count
 
@@ -42,7 +42,7 @@ Press **W** to adjust the wind. The default breeze blows right to left at 42% st
 
 ## Sound
 
-The first tap, click or simulation shortcut fades in **Himalayan Morning** over quiet stereo wind and grass. The last four seconds blend into the opening on each loop. Wind strength controls the rustle. Takeoff and landing are silent.
+The first tap, click or simulation shortcut fades in **Himalayan Morning** over quiet stereo wind and grass. The last four seconds blend into the opening on each loop. Wind strength controls the rustle. Takeoff and landing are silent. Individual birds move their bills in short, staggered phrases. These movements are independent of the recorded audio.
 
 Press **M** to open the sound panel and mute or adjust volume. **Choose local audio…** plays a recording from your device in this tab. **Restore Himalayan Morning** switches back to the bundled track. The mix fades out when the tab is hidden.
 
@@ -56,7 +56,7 @@ Use instrumental mode and leave the lyrics empty.
 
 ## Rendering and movement
 
-- Each Grandala has a three-dimensional body, turning head, blinking eyes, bill, wing coverts, individual flight feathers, tail fan and gripping toes. The two levels of detail share a pose system throughout takeoff, banking, braking and touchdown. [Codevember Day 12, Feather](https://github.com/acher249/codevember-2026/tree/main/12-feather) inspired the wing articulation.
+- Each Grandala has a three-dimensional body, turning head, blinking eyes, hinged upper and lower bill, wing coverts, individual flight feathers, tail fan and gripping toes. The two levels of detail share a pose system throughout takeoff, banking, braking and touchdown. [Codevember Day 12, Feather](https://github.com/acher249/codevember-2026/tree/main/12-feather) inspired the wing articulation.
 - [The canopy](src/tree.js) consists of tapered tubes with bark, terminal buds and side shoots. Each numbered grip runs through the matching perch coordinate. Wind and a damped response to takeoff and landing move both the twig and the bird's feet.
 - [The flight planner](src/flight.js) samples paths 24 times a second to stagger the group’s departures. It checks distances between body centres. It does not simulate collisions between every wingtip and twig or guarantee separation when launching individual birds manually.
 - The generated plumage image supplies surface colours. The earlier branch image supplies a blurred background palette. All birds and visible branches use geometry. The reconstruction approximates the printed composition and the shapes remain stylized in close-up.

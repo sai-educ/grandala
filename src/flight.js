@@ -80,7 +80,14 @@ export function flyFlock(now) {
 const tangent = new V(),
   ahead = new V(),
   rest = new V()
-export function poseAt(b, now, inspect = false, wind = -0.42) {
+// Each bird phrases its own calls. A quick opening eases into a slower
+// release, sometimes followed by a softer second syllable.
+function syllable(age, duration) {
+  const t = age / duration
+  return smoothstep(t, 0, 0.26) * (1 - smoothstep(t, 0.46, 1))
+}
+
+export function poseAt(b, now, inspect = false, wind = -0.42, cold = 0) {
   const { phase, scale } = b
   const t = now * (0.91 + 0.11 * cos(phase * 4)) + phase * 11
   const flight = inspect ? null : b.flight
@@ -145,6 +152,18 @@ export function poseAt(b, now, inspect = false, wind = -0.42) {
   m.nod =
     (0.08 + 0.12 * cos(look * 4) - 0.45 * smoothstep(0.91, 1, sin(t * 1.27)) + 0.12 * b.interest) *
     (1 - lift)
+  const period = 4.65 + 1.48 * sin(phase * 7)
+  const phrase = (now + phase * 6.4) / period
+  const age = (phrase - Math.floor(phrase)) * period
+  const variation = sin(Math.floor(phrase) * 2.37 + phase * 13)
+  const first = syllable(age, 0.49 + 0.13 * variation)
+  const reply = variation > -0.32 ? syllable(age - 0.66, 0.32) * 0.7 : 0
+  const call = (first + reply) * (0.46 + 0.09 * cos(phase * 8)) * (1 - 0.78 * lift)
+  const breathPeriod = 3.45 + 0.8 * sin(phase * 5)
+  m.exhale = (now + phase * 4) % breathPeriod
+  const breathGap = syllable((m.exhale + 0.18) % breathPeriod, 0.72) * (0.02 + cold * 0.115)
+  m.gape = Math.max(call, breathGap * (1 - lift))
+  m.nod += call * 0.32
   m.blink = smoothstep(0.998, 1, cos(t * 1.37))
   m.tail =
     (0.17 * smoothstep(0.76, 1, sin(t * 1.71)) * sin(t * 9) + 0.045 * sin(t * 1.8)) * (1 - lift) -
