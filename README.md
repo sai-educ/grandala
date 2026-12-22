@@ -19,7 +19,7 @@ Both animations were recorded in the simulation. The figure titles link to still
 
 The Grandala occurs in the Himalayas and on the Tibetan Plateau. The male’s cobalt plumage contrasts with its dark wings and tail. The female has grey-brown plumage with pale streaks and two white markings on the folded wing. [Craig Brelsford’s field photographs and species account](https://www.shanghaibirding.com/tag/grandala/) informed the silhouettes and plumage used here.
 
-For a first visit, please select the **magnifier** or press **Z**. Pause with **Space**, then drag slowly around the bird. Notice how the blue changes across the crown and shoulder even while the bird remains still. Resume the animation to observe how the feathers respond to the wind.
+For a first visit, please select the **magnifier** or press **Z**. Pause with **Space**, then drag slowly around the bird. Notice how the blue changes across the crown and shoulder even while the bird remains still. Resume the animation and zoom in on the neck and chest, where separate feathers lift and settle in the wind.
 
 On a phone, landscape orientation gives the flock more room. You can also choose **Continue in portrait**. The scene retains its 16:9 composition, viewing angle and playback state when you rotate the device. Tap the screen or move the pointer to reveal the controls.
 
@@ -82,6 +82,8 @@ A [continuous mesh](src/birds.js) joins the breast, throat and crown so that the
 
 The [plumage shader](src/plumage.js) maps overlapping feathers onto the moving body. The direction of the light, the viewing angle and the local tilt of each feather determine the male’s blue sheen. This is a visual approximation of structural colour. The long wing and tail feathers have individual shafts and diagonal barbs. Filtering softens fine details at a distance.
 
+During inspection, the neck, chest and nape carry [separate contour feathers](src/ruffle.js), 686 on each bird on desktop and 384 on phones. Each feather is hinged at its root and has its own stiffness and flutter. Gusts cross the body with the wind. Air from behind lifts the feathers, and a headwind presses them flat. The movement follows observation rather than an aerodynamic model.
+
 ### Flight and perch contact
 
 The [flight planner](src/flight.js) samples paths 24 times per second and staggers departures according to the separation between body centres. It does not check every wingtip against every twig. Birds launched manually may cross one another’s paths.
@@ -93,6 +95,12 @@ The [branch model](src/tree.js) and the birds’ feet use the same [wind displac
 The renderer draws birds in two instanced groups with different levels of detail. The visible branches form a single mesh. The [lens](src/lens.js) applies depth of field, adds weather and breath according to scene depth, and smooths edges with FXAA.
 
 The drawing buffer is limited to 2560 pixels in width on desktop and 2304 on phones. Phones use up to three device pixels per CSS pixel. During sustained frame drops, the renderer lowers resolution and restores it gradually as performance recovers.
+
+### High dynamic range
+
+On an HDR screen, the lit blue feathers, eye catchlights and snow rise above ordinary white, to about three times its luminance at most. The gaps between the feathers deepen. The sky stays at the same level, because a brighter background would make the blue look duller. No setting is needed. The picture is unchanged on other screens and in browsers without support. If you move the window between screens, the output follows.
+
+WebGL cannot display values above white. The [HDR output](src/hdr.js) therefore copies each finished frame on the GPU to a WebGPU canvas with an extended range and Display P3 colour. This differs from HDR10, a video format with fixed brightness levels and 10 bits per channel. Here the browser fits the picture to the current screen and its brightness setting. The output has been tested in Chrome 159 and with the engine of Safari 27.3 on a MacBook Pro. It has not been tested on a physical iPhone.
 
 ## Running the study locally
 
@@ -113,7 +121,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The unit tests cover body and feather geometry, perch locations, flight paths, wind, weather and the audio loop. The browser tests exercise the production build and development server, including touch controls, rotation, zoom and audio selection. Please keep `test-results/` private because a local comparison test may capture the source photograph.
+The unit tests cover body and feather geometry, HDR fallbacks, perch locations, flight paths, wind, weather and the audio loop. The browser tests exercise the production build and development server, including touch controls, rotation, zoom and audio selection. Please keep `test-results/` private because a local comparison test may capture the source photograph.
 
 The [visual review](tests/visual-review.md) describes the test conditions and limitations of mobile emulation.
 

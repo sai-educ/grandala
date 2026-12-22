@@ -79,8 +79,13 @@ for (const production of [true, false]) {
         await expect.poll(async () => (await weather())[2]).toBeGreaterThan(0.8)
         await page.keyboard.press('Escape')
         await shot('snow')
+        await expect(canvas).toHaveAttribute('data-range', 'standard')
+        // The wide view skips the batch of individual feathers.
+        const drawCalls = () => canvas.evaluate((c) => JSON.parse(c.dataset.stats).calls)
+        const wide = await drawCalls()
         await page.keyboard.press('z')
         await expect(page.locator('#focus')).toHaveAttribute('aria-pressed', 'true')
+        await expect.poll(drawCalls).toBe(wide + 1)
         await page.waitForTimeout(2100)
         await shot('close')
         await page.mouse.move(640, 400)
@@ -168,6 +173,53 @@ for (const production of [true, false]) {
     },
   )
 }
+
+test('an HDR screen shows the extended canvas and keeps every control', async ({ browser }, info) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, hasTouch: true })
+  const problems = []
+  page.on('pageerror', (e) => problems.push(e.message))
+  page.on('console', (m) => {
+    if (['error', 'warning'].includes(m.type()) && /HDR|WebGPU/.test(m.text())) problems.push(m.text())
+  })
+  // Headless browsers report an SDR screen. Let the test plug in another one.
+  await page.addInitScript(() => {
+    const original = window.matchMedia.bind(window)
+    const display = Object.assign(new EventTarget(), { matches: true })
+    window.matchMedia = (query) => (query.includes('dynamic-range') ? display : original(query))
+    window.plug = (isHigh) => {
+      display.matches = isHigh
+      display.dispatchEvent(new Event('change'))
+    }
+  })
+  await page.goto('http://127.0.0.1:5197')
+  const hasAdapter = await page.evaluate(async () => Boolean(await navigator.gpu?.requestAdapter()))
+  test.skip(!hasAdapter, 'This browser has no WebGPU adapter')
+  await expect(page.locator('#status')).toBeHidden({ timeout: 15000 })
+  const scene = page.locator('canvas:not(.hdr)')
+  const overlay = page.locator('canvas.hdr')
+  await expect(scene).toHaveAttribute('data-range', 'high')
+  const box = await scene.boundingBox()
+  expect(await overlay.boundingBox()).toEqual(box)
+  // Read both in one step. The scene resizes a frame after the window does.
+  const buffers = () =>
+    page.evaluate(() => [...document.querySelectorAll('#stage canvas')].map((c) => c.width + 'x' + c.height))
+  await expect.poll(buffers).toEqual(['1728x972', '1728x972'])
+  await page.screenshot({ path: info.outputPath('hdr.png') })
+  // Input falls through to the scene.
+  await page.touchscreen.tap(box.x + box.width * 0.411, box.y + box.height * 0.565)
+  await expect.poll(() => scene.evaluate((c) => Number(c.dataset.airborne))).toBe(1)
+  await page.setViewportSize({ width: 960, height: 540 })
+  await expect.poll(buffers).toEqual(['1296x729', '1296x729'])
+  // Dragging the window to an SDR screen and back keeps the scene running.
+  await page.evaluate(() => window.plug(false))
+  await expect(overlay).toHaveCount(0)
+  await expect(scene).toHaveAttribute('data-range', 'standard')
+  await page.evaluate(() => window.plug(true))
+  await expect(overlay).toHaveCount(1)
+  await expect(scene).toHaveAttribute('data-range', 'high')
+  expect(problems).toEqual([])
+  await page.close()
+})
 
 test('paused feather inspection zooms consistently by pinch, wheel and keyboard', async ({
   browser,

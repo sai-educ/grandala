@@ -7,6 +7,7 @@ import { soundscape } from './sound.js'
 import { lens } from './lens.js'
 import { mobileResolution, bufferWidth } from './resolution.js'
 import { atmosphere } from './weather.js'
+import { hdrOutput } from './hdr.js'
 
 const $ = (selector) => document.querySelector(selector)
 const canvas = $('canvas'),
@@ -343,6 +344,7 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false })
   const mobile = touch.matches && matchMedia('(max-width: 1024px), (max-height: 500px)').matches
   const quality = mobileResolution()
+  const hdr = hdrOutput(canvas, () => (changed = true))
   let cssWidth = canvas.getBoundingClientRect().width
   let pendingWidth = cssWidth
   let resizeAt = 0
@@ -370,9 +372,9 @@ async function start() {
   image.flipY = false
   const small = mobile || matchMedia('(max-width: 900px)').matches
   const canopy = tree(clock, small, air.wind)
-  const rig = birds(image, small, clock, air.wind, feathers)
-  const render = lens(renderer, plate, air, small)
-  scene.add(canopy.mesh, rig.group)
+  const rig = birds(image, small, clock, air.wind, feathers, hdr.glow)
+  const render = lens(renderer, plate, air, small, hdr)
+  scene.add(canopy.mesh, rig.group, rig.plumes)
   controls()
   let last = performance.now()
   let frozen = false
@@ -433,10 +435,12 @@ async function start() {
       const push = air.wind.value * (1.45 + 0.75 * Math.sin(clock.value * 1.48))
       camera.translateX(-push / camera.zoom)
     }
+    rig.groom(camera)
     const wisps = render(scene, camera, clock.value, playing ? step : 0)
     status.hidden = true
     if (import.meta.env.DEV) {
       canvas.dataset.airborne = active
+      canvas.dataset.range = hdr.active ? 'high' : 'standard'
       canvas.dataset.weather = JSON.stringify([air.wind.value, air.wet.value.x, air.wet.value.y, wisps])
       canvas.dataset.stats = JSON.stringify({ ...renderer.info.render, ...renderer.info.memory })
     }

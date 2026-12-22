@@ -1,6 +1,8 @@
 import * as THREE from 'three'
-import { flock, skull, billLength } from './roost.js'
+import { flock, skull, billLength, W, H } from './roost.js'
 import { plumageGLSL } from './plumage.js'
+import { profile, skinPoint } from './skin.js'
+import { contourFeathers, ruffleGLSL, vaneGLSL } from './ruffle.js'
 import { poseAt } from './flight.js'
 
 const { sin, cos, PI } = Math
@@ -45,49 +47,12 @@ function anatomy(detail) {
       }
     })
   }
-  // A single skin from the vent to the forehead. Each station specifies
-  // length, back, breast, half-width and the contribution of the head joint.
-  // The rear of the crown stays anchored to the nape during a quick look.
-  const profile = [
-    [-54, 3, 2, 0.6, 0],
-    [-43, 8, -4.5, 8, 0],
-    [-30, 13, -11, 14, 0],
-    [-16, 16.7, -18.8, 18.8, 0],
-    [-4, 18, -23.1, 21, 0],
-    [7, 18.3, -24, 21.3, 0],
-    [16, 18, -22, 19.2, 0.018],
-    [23, 18.1, -17.7, 16.9, 0.12],
-    [29, 18.9, -12, 15.1, 0.42],
-    [35, 19.7, -8.9, 14.1, 0.82],
-    [39, 19.5, -7.7, 13.5, 0.98],
-    [44, 17.8, -6, 12, 1],
-    [48, 14.8, -3.2, 9, 1],
-    [51, 10.7, 0.8, 5.7, 1],
-    [52.7, 6.1, 5.3, 0.4, 1],
-  ]
   const sides = detail ? 24 : 12
   const samples = detail ? 2 : 1
-  const last = profile.length - 1
-  for (let i = 0; i <= last * samples; i++) {
-    const k = Math.floor(i / samples)
-    // Interpolate the contour without flattening the crown.
-    const row =
-      i % samples === 0
-        ? profile[k]
-        : profile[k].map(
-            (v, j) =>
-              (9 * (v + profile[k + 1][j]) -
-                profile[Math.max(k - 1, 0)][j] -
-                profile[Math.min(k + 2, last)][j]) /
-              16,
-          )
-    const [x, top, bottom, width, weight] = row
+  for (let i = 0; i <= (profile.length - 1) * samples; i++) {
     for (let j = 0; j < sides; j++) {
-      const angle = (2 * PI * j) / sides,
-        c = cos(angle)
-      const y = top + (bottom - top) * (0.5 - 0.5 * c)
-      const skin = THREE.MathUtils.clamp(weight + 0.38 * c * weight * (1 - weight), 0, 1)
-      const id = point([x, y, width * sin(angle)], torso, 1, (top + bottom) * 0.5, skin)
+      const { p, center, skin } = skinPoint(i / samples, (2 * PI * j) / sides)
+      const id = point(p, torso, 1, center, skin)
       const prev = j ? id - 1 : id + sides - 1
       if (i) quad(id, prev, prev - sides, id - sides)
     }
@@ -348,6 +313,9 @@ varying vec3 localP,worldP,worldN;
 varying vec4 plumage;
 varying vec2 grain;
 mat2 turn(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+#ifdef PLUME
+${ruffleGLSL}
+#endif
 void main(){
   float id=joint.x, side=joint.z, t=joint.w;
   float spread=flight.x, beat=flight.y, tuck=flight.z, power=flight.w;
@@ -357,8 +325,9 @@ void main(){
   if(id<=4.){
     vec3 centre=vec3(${skull.x}.+${skull.dx}.*tuck,${skull.y}.-${skull.dy}.*tuck,0.);
     vec3 rest=p;
-    float skin=id==0.?t:1.;
-    if(id==0.){
+    // Contour feathers (1) ride on the skin (0) through every pose.
+    float skin=id<=1.?t:1.;
+    if(id<=1.){
       rest.yz*=1.+look.w*.024+.48*(detail.w-.98)*smoothstep(1.,19.,-p.y);
       p-=vec3(${skull.x}.,${skull.y}.,0.);
       p.y-=gape*1.7*smoothstep(0.,14.,p.x)*smoothstep(0.,8.,-p.y);
@@ -388,12 +357,15 @@ void main(){
     p=mix(rest,centre+p,skin);
     // As the bird sits up the throat feathers bridge the angle between
     // the breast and the lower jaw. Leave the bill and the crown rigid.
-    if(id==0.){
+    if(id<=1.){
       float throat=smoothstep(12.,35.,localP.x)*(1.-smoothstep(35.,51.,localP.x))
         *smoothstep(0.,12.,5.-localP.y);
       float chin=throat*(1.-tuck);
       p.xy+=turn(-pose.x)*vec2(3.35+5.15*pose.x,-2.6)*chin;
     }
+    #ifdef PLUME
+    ruffle(p,n,axis,tuck);
+    #endif
   }else if(id==5.){
     p.z+=detail.x*t*side*3.7;
     p.xy=turn(detail.y)*(p.xy-vec2(-26.,2.))+vec2(-26.,2.);
@@ -463,10 +435,21 @@ varying vec3 localP,worldP,worldN;
 varying vec4 plumage;
 varying vec2 grain;
 ${plumageGLSL}
+uniform float glow;
+#ifdef PLUME
+uniform float groomed;
+${vaneGLSL}
+#endif
 vec3 sampleAt(vec2 pixel){
   return texture2D(atlas,pixel/vec2(1448.,1086.)).rgb;
 }
 void main(){
+  #ifdef PLUME
+  // Dissolve the feathers in as the camera closes. Alpha already holds depth.
+  // Discard last. The texture reads below need whole blocks of pixels.
+  vec4 vane=vaneField(vaneWidth);
+  bool isGap=vane.w<0.||groomed<fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+  #endif
   float id=floor(plumage.x+.5), male=step(.5,plumage.z);
   vec3 n=normalize(worldN);
   vec3 viewDir=normalize(vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z));
@@ -476,7 +459,7 @@ void main(){
   float rim=pow(1.-clamp(dot(n,viewDir),0.,1.),3.)*smoothstep(-.45,.8,n.y);
   vec3 rgb;
   float blue=0.;
-  if(id==0.){
+  if(id<=1.){
     vec2 uv=vec2(541.-localP.z*2.64,927.-localP.x*2.37+localP.y*.48);
     vec3 face=localP-vec3(${skull.x}.,${skull.y}.,0.);
     vec2 headUV=vec2(131.-face.x*1.3+.71*abs(face.z),812.-face.y*1.39);
@@ -509,7 +492,7 @@ void main(){
     float radius=length(localP.xy*vec2(.91,1.));
     vec3 iris=vec3(.13,.081,.045)*smoothstep(1.55,2.36,radius);
     vec3 sky=vec3(.054,.074,.115)*smoothstep(.1,1.6,localP.y);
-    rgb=id==4.?vec3(.99):vec3(.024,.021,.03)+iris+sky;
+    rgb=id==4.?vec3(.99+.68*glow):vec3(.024,.021,.03)+iris+sky;
     rim*=.32;
   }else if(id>=9.){
     float u=clamp((16.-localP.x)/94.,0.,1.);
@@ -544,53 +527,77 @@ void main(){
     if(male<.5&&id==6.&&plumage.y>.67)rgb+=vec3(.38,.37,.34)*smoothstep(.92,.98,grain.x);
     light=mix(light,.81,.84);
   }else rgb=vec3(.135,.106,.091);
-  if(id==0.||id>=9.){
+  if(id<=1.||id>=9.){
+    #ifdef PLUME
+    vec3 field=vane.rgb;
+    rim*=.3;
+    #else
     vec3 field=contours(id,localP,grain.y,plumage.w);
-    float coverage=id==0.?1.:1.-smoothstep(16.,45.,-localP.x);
-    float shade=max(-.74,(field.g-.60)*(id==0.?1.78:1.94));
+    #endif
+    float coverage=id<=1.?1.:1.-smoothstep(16.,45.,-localP.x);
+    float shade=max(-.74,(field.g-.60)*(id<=1.?1.78:1.94));
     rgb*=1.+shade*coverage;
-    if(male<.5&&id==0.){
+    if(male<.5&&id<=1.){
       float breast=1.-smoothstep(-8.,8.,localP.y);
       rgb=mix(rgb,vec3(.86,.80,.71),field.b*breast*.81);
     }
-    rgb+=blue*structuralBlue(n,viewDir,field);
+    rgb+=blue*structuralBlue(n,viewDir,field,glow);
   }
   if(id==5.||id==6.||id==10.){
     float relief=vaneDetail(grain.x,vaneWidth);
     rgb*=relief;
     // A soft glint along the raised shaft of each dark primary.
     float glint=max(0.,relief-1.)*max(0.,dot(n,skyLight));
-    rgb+=vec3(.07,.083,.105)*glint;
+    rgb+=vec3(.07,.083,.105)*glint*(1.+1.6*glow);
   }
   rgb*=light*plumage.w;
-  rgb+=vec3(.19,.215,.26)*rim;
+  // Spend the headroom on the plumage and leave the sky at paper white. A
+  // brighter sky would only make the eye adapt and dull the blue. Lit vanes
+  // open up while the gaps between them deepen. Most of the gain goes to the
+  // blue channel, or the brightest feathers would drift from cobalt to cyan.
+  vec3 vivid=mix(vec3(.80),vec3(1.06,1.09,1.46),smoothstep(.16,.95,rgb.b));
+  rgb*=mix(vec3(1.),vivid,blue*glow);
+  rgb+=vec3(.19,.215,.26)*rim*(1.+.8*glow);
+  #ifdef PLUME
+  if(isGap)discard;
+  #endif
   gl_FragColor=vec4(rgb,gl_FragCoord.z);
 }`
 
-export function birds(atlas, small, clock, wind, feathers) {
-  const material = new THREE.ShaderMaterial({
-    uniforms: { clock, wind, atlas: { value: atlas }, feathers: { value: feathers } },
-    side: THREE.DoubleSide,
-    vertexShader,
-    fragmentShader,
+const perBird = { look: 4, flight: 4, pose: 4, detail: 4, gape: 1 }
+
+function instanced(geometry, material, capacity) {
+  const mesh = new THREE.InstancedMesh(geometry, material, capacity)
+  mesh.frustumCulled = false
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  const attributes = Object.entries(perBird).map(([name, size]) => {
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(size * capacity), size)
+    geometry.setAttribute(name, a.setUsage(THREE.DynamicDrawUsage))
+    return a
   })
+  return { mesh, attributes }
+}
+
+export function birds(atlas, small, clock, wind, feathers, glow = { value: 0 }) {
+  const uniforms = { clock, wind, glow, atlas: { value: atlas }, feathers: { value: feathers } }
+  const shaders = { side: THREE.DoubleSide, vertexShader, fragmentShader }
+  const material = new THREE.ShaderMaterial({ ...shaders, uniforms })
   const model = new THREE.Object3D()
   const group = new THREE.Group()
   const batches = [false, true].map((fine) => {
     const list = flock.filter((b) => b.depth <= (small ? 0 : 1) === fine)
-    const g = anatomy(fine)
-    const mesh = new THREE.InstancedMesh(g, material, list.length)
-    mesh.frustumCulled = false
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    group.add(mesh)
-    const attributes = ['look', 'flight', 'pose', 'detail', 'gape'].map((name) => {
-      const size = name === 'gape' ? 1 : 4
-      const a = new THREE.InstancedBufferAttribute(new Float32Array(size * list.length), size)
-      g.setAttribute(name, a.setUsage(THREE.DynamicDrawUsage))
-      return a
-    })
-    return { mesh, list, attributes }
+    const batch = instanced(anatomy(fine), material, list.length)
+    group.add(batch.mesh)
+    return { ...batch, list }
   })
+  // Individual contour feathers cost too much for the whole flock and would
+  // be smaller than a pixel. Only the birds under inspection wear them.
+  const groomed = { value: 0 }
+  const plumes = instanced(
+    contourFeathers(!small),
+    new THREE.ShaderMaterial({ ...shaders, uniforms: { ...uniforms, groomed }, defines: { PLUME: 1 } }),
+    flock.length,
+  )
   function update(now, inspect, cold) {
     let active = 0
     for (const { mesh, list, attributes } of batches) {
@@ -614,5 +621,45 @@ export function birds(atlas, small, clock, wind, feathers) {
     }
     return active
   }
-  return { group, update }
+  // Run after the camera moves so that the right birds are dressed even on
+  // the single frame drawn while paused.
+  function groom(camera) {
+    groomed.value = THREE.MathUtils.smoothstep(camera.zoom, 1.5, 2.6)
+    let count = 0
+    if (groomed.value > 0) {
+      camera.updateMatrixWorld()
+      for (const { mesh, list, attributes } of batches)
+        list.forEach((b, i) => {
+          if (!isInspected(b, camera)) return
+          mesh.getMatrixAt(i, model.matrix)
+          plumes.mesh.setMatrixAt(count, model.matrix)
+          attributes.forEach((from, k) => plumes.attributes[k].copyAt(count, from, i))
+          count++
+        })
+      plumes.mesh.instanceMatrix.needsUpdate = true
+      for (const a of plumes.attributes) a.needsUpdate = true
+    }
+    // An empty batch still compiles its shader at load, not on the first zoom.
+    plumes.mesh.count = count
+  }
+  return { group, plumes: plumes.mesh, update, groom }
+}
+
+// In frame, and close enough to the focal plane for the lens to resolve a vane.
+const inView = new THREE.Vector3()
+const bodyRadius = 62
+const focalLength = 1000
+// The lens blurs the background sooner than the foreground.
+const farthest = 240
+const nearest = 640
+function isInspected(b, camera) {
+  inView.copy(b.motion.position).applyMatrix4(camera.matrixWorldInverse)
+  const margin = bodyRadius * b.scale
+  const depth = inView.z + focalLength
+  return (
+    Math.abs(inView.x) < W / 2 / camera.zoom + margin &&
+    Math.abs(inView.y) < H / 2 / camera.zoom + margin &&
+    depth > -farthest &&
+    depth < nearest
+  )
 }

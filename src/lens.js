@@ -1,21 +1,26 @@
 import * as THREE from 'three'
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
 import { weatherLayer } from './weather.js'
+import { PEAK } from './hdr.js'
 
 // Alpha carries linear orthographic depth. The empty background has alpha 0.
 // The old branch photo contributes only its out-of-focus colour palette.
-export function lens(renderer, sky, air, small) {
+export function lens(renderer, sky, air, small, hdr) {
   const target = new THREE.WebGLRenderTarget(1, 1, {
     samples: 0,
     minFilter: THREE.NearestFilter,
     magFilter: THREE.NearestFilter,
   })
-  const weather = weatherLayer(air, target.texture, small)
+  const weather = weatherLayer(air, target.texture, small, hdr.glow)
   // Resolve depth blur and transparent weather before evaluating FXAA edges.
   const composite = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false })
   const aa = new THREE.ShaderMaterial({
     ...FXAAShader,
-    uniforms: THREE.UniformsUtils.clone(FXAAShader.uniforms),
+    uniforms: { ...THREE.UniformsUtils.clone(FXAAShader.uniforms), peak: { value: 1 } },
+    // An HDR frame leaves at a lower scale and is expanded again on the way out.
+    fragmentShader:
+      FXAAShader.fragmentShader.replace('void main()', 'void smoothEdges()') +
+      'uniform float peak;void main(){smoothEdges();gl_FragColor.rgb/=peak;}',
     depthTest: false,
     depthWrite: false,
   })
@@ -74,8 +79,19 @@ export function lens(renderer, sky, air, small) {
   quad.add(new THREE.Mesh(plane, material))
   renderer.setClearColor(0, 0)
   renderer.info.autoReset = false
+  // Keep the lighter 8-bit buffers on SDR screens. Highlights need the headroom.
+  function setRange(isHigh) {
+    const type = isHigh ? THREE.HalfFloatType : THREE.UnsignedByteType
+    aa.uniforms.peak.value = isHigh ? PEAK : 1
+    if (target.texture.type === type) return
+    for (const t of [target, composite]) {
+      t.dispose()
+      t.texture.type = type
+    }
+  }
   return (scene, camera, t, dt) => {
     renderer.info.reset()
+    setRange(hdr.active)
     target.setSize(renderer.domElement.width, renderer.domElement.height)
     material.uniforms.radius.value = Math.sqrt(camera.zoom)
     renderer.setRenderTarget(target)
@@ -90,6 +106,7 @@ export function lens(renderer, sky, air, small) {
     renderer.autoClear = true
     renderer.setRenderTarget(null)
     renderer.render(output, screen)
+    hdr.present()
     return wisps
   }
 }

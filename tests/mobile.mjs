@@ -44,16 +44,22 @@ try {
         buffer: [c.width, c.height],
         gpu: d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : null,
         fit: [
-          ...document.querySelectorAll('canvas,nav,#conditions:not([hidden]),#mixer:not([hidden])'),
+          ...document.querySelectorAll('canvas:not(.hdr),nav,#conditions:not([hidden]),#mixer:not([hidden])'),
         ].map((e) => {
           let b = e.getBoundingClientRect()
           return [e.id || e.nodeName, ...[b.x, b.y, b.width, b.height].map(Math.round)]
+        }),
+        // Present only on HDR screens.
+        overlay: [...document.querySelectorAll('.hdr')].map((e) => {
+          let b = e.getBoundingClientRect()
+          return [b.x, b.y, b.width, b.height].map(Math.round)
         }),
         buttons: [...document.querySelectorAll('nav button:not([hidden])')].map((e) => e.offsetWidth),
         opacity: getComputedStyle(document.querySelector('#tools')).opacity,
       }
     })
     console.log(state)
+    for (const box of state.overlay) assert.deepEqual(box, state.fit[0].slice(1))
     const [w, h] = state.viewport
     const [, , , cw, ch] = state.fit[0]
     assert.ok(Math.abs(cw - (ch * 16) / 9) < 1.5 && Math.abs(cw - Math.min(w, (h * 16) / 9)) < 1)

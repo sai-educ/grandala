@@ -52,7 +52,7 @@ const headOffset = new THREE.Vector3()
 
 // One draw for wind-borne motes, streaks, rain, snow and condensed breath.
 // The first three use a volume around the viewer. Puffs use world coordinates.
-export function weatherLayer(air, depth, small) {
+export function weatherLayer(air, depth, small, glow) {
   const rainCount = small ? 440 : 860,
     snowCount = small ? 335 : 640,
     dustCount = 84
@@ -62,7 +62,7 @@ export function weatherLayer(air, depth, small) {
   const shape = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4)
   g.setAttribute('shape', shape.setUsage(THREE.DynamicDrawUsage))
   const material = new THREE.ShaderMaterial({
-    uniforms: { depth: { value: depth }, surface: { value: new THREE.Vector2() } },
+    uniforms: { glow, depth: { value: depth }, surface: { value: new THREE.Vector2() } },
     transparent: true,
     depthTest: false,
     depthWrite: false,
@@ -90,6 +90,7 @@ export function weatherLayer(air, depth, small) {
     fragmentShader: `
       uniform sampler2D depth;
       uniform vec2 surface;
+      uniform float glow;
       varying vec2 q;
       varying vec3 style;
       void main(){
@@ -107,6 +108,7 @@ export function weatherLayer(air, depth, small) {
           a*=max(0.,1.-q.x*q.x)*(1.-smoothstep(.03,.64,abs(q.y-bend)));
         }else if(style.x>.5){
           a*=1.-smoothstep(.17,1.,length(q));
+          colour*=1.+.42*glow;
         }else{
           a*=(1.-smoothstep(.05,1.,abs(q.y)))*(1.-q.x*q.x);
           colour=vec3(.77,.88,1.);

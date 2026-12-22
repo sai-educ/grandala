@@ -41,7 +41,7 @@ float vaneDetail(float along,float width){
   return 1.10-.18*w*w-.24*hem+.62*ridge*(1.-blur)+.17*barbs;
 }
 
-vec3 structuralBlue(vec3 n,vec3 viewDir,vec3 field){
+vec3 structuralBlue(vec3 n,vec3 viewDir,vec3 field,float glow){
   // A tilted vane catches a narrow band of skylight along the feather.
   vec3 across=cross(shaft,n);
   vec3 normal=normalize(n+across*(field.r-.47)*.92);
@@ -51,7 +51,9 @@ vec3 structuralBlue(vec3 n,vec3 viewDir,vec3 field){
   float grazing=1.-clamp(dot(normal,viewDir),0.,1.);
   vec3 hue=mix(vec3(.052,.048,.207),vec3(.0,.203,.36),smoothstep(.0,.37,grazing));
   float flash=sheen*sheen*sheen;
-  return (hue*(.075+.925*sheen)+vec3(.015,.043,.058)*flash)
+  // On an HDR screen the brightest vanes carry on past white.
+  vec3 spark=vec3(.015,.043,.058)+vec3(.02,.08,.50)*glow;
+  return (hue*(.075+.925*sheen)+spark*flash)
     *(.25+.75*incidence)*(.04+1.62*field.g);
 }
 `

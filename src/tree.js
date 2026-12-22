@@ -428,7 +428,7 @@ export function tree(clock, small, wind) {
         vec3 c=mix(bark*.48,vec3(.93,.89,.83),pow(sky,1.5)*.88);
         c+=flake*(.27+sky*.6)+.145*grain+.18*pores-.165*line-.068;
         c*=1.-wood.w*.46;
-        gl_FragColor=vec4(c,gl_FragCoord.z);
+        gl_FragColor=vec4(clamp(c,0.,1.),gl_FragCoord.z);
       }`,
   })
   return { mesh: new THREE.Mesh(g, material), weights }
