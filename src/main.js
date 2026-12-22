@@ -22,6 +22,8 @@ const clock = { value: 0 }
 const touch = matchMedia('(pointer: coarse)')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const air = atmosphere()
+const inspectZoom = 3.6
+let magnification = 1
 let paused = reducedMotion.matches
 let hovering = null,
   dragging = false,
@@ -97,8 +99,8 @@ function sync() {
       (labels.hidden ? ' · Tap # to see the count' : ' · Gold marks uncertain birds')
   } else if (focus) {
     hint.textContent = touch.matches
-      ? 'Drag to orbit · Tap another bird to focus'
-      : 'Drag to orbit · Tap another bird to focus · Z to return'
+      ? 'Pinch to zoom · Drag to orbit · Tap another bird'
+      : 'Scroll to zoom · Drag to orbit · Click another bird · Z to return'
   } else hint.textContent = ''
   markBirds()
   showControls()
@@ -154,6 +156,7 @@ function controls() {
 
   $('#focus').onclick = () => {
     focus = focus ? null : flock[71]
+    magnification = 1
     orbit.set(0, 0)
     sync()
   }
@@ -192,6 +195,36 @@ function controls() {
     flyFlock(clock.value)
     sync()
   }
+  // Only magnify the inspection camera. The wide composition stays fixed.
+  function zoomBy(factor) {
+    magnification = THREE.MathUtils.clamp(magnification * factor, 1, 2)
+    changed = true
+  }
+  canvas.addEventListener(
+    'wheel',
+    (event) => {
+      if (!focus || event.ctrlKey || event.metaKey) return
+      event.preventDefault()
+      const pixels =
+        event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1)
+      zoomBy(Math.exp(-pixels * 0.0018))
+    },
+    { passive: false },
+  )
+  let pinchDistance = 0
+  function pinch(event) {
+    const [a, b] = event.touches
+    if (!focus || event.touches.length !== 2) {
+      pinchDistance = 0
+      return
+    }
+    orbitStart = null
+    const distance = Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
+    if (pinchDistance) zoomBy(distance / pinchDistance)
+    pinchDistance = distance
+  }
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'])
+    canvas.addEventListener(type, pinch, { passive: true })
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
     if (
@@ -199,6 +232,10 @@ function controls() {
       (e.code === 'Space' && e.target.closest('button') && e.target.matches(':focus-visible'))
     )
       return
+    if (focus && ['+', '=', '-'].includes(e.key)) {
+      zoomBy(e.key === '-' ? 0.8 : 1.25)
+      return
+    }
     const control = {
       Space: '#pause',
       KeyF: '#fly',
@@ -283,9 +320,10 @@ function controls() {
     orbitStart = null
   }
   canvas.onpointermove = (e) => {
-    if (e.isPrimary) point(e)
+    if (e.isPrimary && !pinchDistance) point(e)
   }
   function cancelDrag() {
+    pinchDistance = 0
     dragging = false
     orbitStart = hovering = null
     target.set(0, 0)
@@ -321,14 +359,18 @@ async function start() {
     resizeAt = performance.now() + (mobile ? 100 : 0)
   }).observe(canvas)
   resize()
-  const [plate, image] = await Promise.all([
+  const [plate, image, feathers] = await Promise.all([
     new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'branches.webp'),
     new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'poses.webp'),
+    new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'feathers.webp'),
   ])
+  feathers.flipY = false
+  feathers.wrapS = feathers.wrapT = THREE.RepeatWrapping
+  feathers.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
   image.flipY = false
   const small = mobile || matchMedia('(max-width: 900px)').matches
   const canopy = tree(clock, small, air.wind)
-  const rig = birds(image, small, clock, air.wind)
+  const rig = birds(image, small, clock, air.wind, feathers)
   const render = lens(renderer, plate, air, small)
   scene.add(canopy.mesh, rig.group)
   controls()
@@ -378,7 +420,8 @@ async function start() {
       angles.x += (p.x * a - angles.x) * smooth
       angles.y += (p.y * a - angles.y) * smooth
     }
-    camera.zoom += ((focus ? 3.6 : 1) - camera.zoom) * smooth
+    const zoom = focus ? inspectZoom * magnification : 1
+    camera.zoom += (zoom - camera.zoom) * smooth
     camera.updateProjectionMatrix()
     const az = angles.x,
       el = angles.y

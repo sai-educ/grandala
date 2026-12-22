@@ -6,9 +6,22 @@ import { skull, billLength } from '../src/roost.js'
 const { children } = birds(null, true, { value: 0 }, { value: 0 }).group
 
 for (const [level, { geometry }] of children.entries()) {
-  const { position, extended, normal, joint } = geometry.attributes
+  const { position, extended, normal, joint, widthAcross } = geometry.attributes
   const vertices = Array.from({ length: position.count }, (_, i) => i)
   const part = (id) => vertices.filter((i) => joint.getX(i) === id)
+
+  test(`detail ${level} keeps a central shaft on every folded, flight and tail feather`, () => {
+    assert.equal(widthAcross.count, position.count)
+    for (const id of [5, 6, 10]) {
+      const vane = part(id)
+      assert.ok(vane.length > 0)
+      for (let i = 0; i < vane.length; i += 3) {
+        const row = vane.slice(i, i + 3)
+        assert.deepEqual(row.map((j) => widthAcross.getX(j)), [-1, 0, 1])
+        assert.ok(row.every((j) => joint.getW(j) === joint.getW(row[0])))
+      }
+    }
+  })
 
   test(`detail ${level} has a continuous skin from the breast to the crown`, () => {
     for (const a of [position, extended, normal, joint]) assert.ok(a.array.every(Number.isFinite))

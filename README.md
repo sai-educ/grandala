@@ -15,6 +15,7 @@ Use Node.js 22.19 or newer and a WebGL 2 browser. Run `npm ci` to install the lo
 | Disturb several perches | Drag through the flock |
 | Launch the entire flock in a wave | F or the wing button |
 | Inspect the perched birds | Z or the magnifier, then drag to orbit or tap another bird to focus |
+| Zoom in for feather detail | While inspecting, pinch, scroll or use + and − for up to 2× additional magnification |
 | Weather, wind direction and strength | W or the wind button |
 | Sound, volume and your own recording | M or the speaker |
 | Pause or resume | Space or the playback button |
@@ -24,7 +25,15 @@ Use Node.js 22.19 or newer and a WebGL 2 browser. Run `npm ci` to install the lo
 
 Controls fade when idle. Move the pointer or tap the screen to reveal them.
 
-On a phone, rotate for a larger view or tap **Continue in portrait**. The prompt stays above the scene until you rotate or interact. The entire flock stays in the same 16:9 frame. Wider screens have narrow side margins. Tap the magnifier to inspect a bird, drag to orbit and tap the magnifier again to return. The view and pause state carry over when you rotate.
+On a phone, rotate for a larger view or tap **Continue in portrait**. The prompt stays above the scene until you rotate or interact. The entire flock stays in the same 16:9 frame. Wider screens have narrow side margins. Tap the magnifier to inspect a bird, pinch for more detail, drag to orbit and tap the magnifier again to return. The view and pause state carry over when you rotate.
+
+## Feather detail
+
+![A male Grandala at maximum magnification](reference/feathers.jpg)
+
+Press **Z** and zoom in. Drag slowly to see the blue shift across the crown and shoulder. Pausing with **Space** holds the bird still while you move around it. The male sheen depends on the direction of the sky light, the viewer and the tilt of the feather. The female breast uses the same overlapping feathers with pale central streaks.
+
+[The plumage shader](src/plumage.js) reads a 512 × 512 material map in bird coordinates. Long wing and tail feathers have their own shafts and diagonal barbs. Mipmaps and pixel-width filtering soften distant detail. The sheen is an artistic approximation of structural colour. To regenerate the bundled map, run `node scripts/feathers.mjs` from the repository root with ImageMagick 7 installed. Normal development and deployment use the checked-in WebP.
 
 ## Check the count
 
@@ -68,7 +77,7 @@ The silhouette is based on [field photographs of male and female Grandalas](http
 
 ## Verification
 
-Run `npm test` to check the continuous body mesh, wing and tail proportions, count, grip span, moving branch contact, flight paths, weather cycle, wind reversal and stereo loop seam. For browser tests, install Playwright Chromium with `npx playwright install chromium` if needed, then run `npm run test:browser`. The tests start temporary local servers and exercise flight, pause, orbit, numbering, weather, sound and local audio replacement. On machines with the local JPEG, the development test also checks the original image. Screenshots in `test-results/` may contain that private photo and are ignored by Git.
+Run `npm test` to check the continuous body mesh, feather coordinates, wing and tail proportions, count, grip span, moving branch contact, flight paths, weather cycle, wind reversal and stereo loop seam. For browser tests, install Playwright Chromium with `npx playwright install chromium` if needed, then run `npm run test:browser`. The tests start temporary local servers and exercise flight, pause, orbit, numbering, weather, sound and local audio replacement. On machines with the local JPEG, the development test also checks the original image. Screenshots in `test-results/` may contain that private photo and are ignored by Git.
 
 Browser checks use Chromium with touch emulation at 1280 × 800, 390 × 844 and 844 × 390. See [visual review](tests/visual-review.md) for details.
 

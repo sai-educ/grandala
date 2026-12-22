@@ -9,13 +9,19 @@ The [wide view](../reference/preview.jpg) and [snow close-up](../reference/close
 | Motion | Birds bank, brake and load the twig on contact. Feather tips move with gusts while the feet stay on the moving perch. |
 | Weather | Rain slants with the breeze, snow drifts slowly and faint puffs of breath leave the bill. Switching direction eases through calm. |
 | Rendering | The lens softens distant birds and branches. A separate pass overlays weather and FXAA smooths the result. |
-| Performance | A snow and flock flight frame recorded six draw calls, five geometries, four textures and 447,224 triangles. The count varies with weather and visible breath. |
+| Performance | A snow and flock flight frame recorded six draw calls, five geometries, five textures and 468,040 triangles. The count varies with weather and visible breath. |
 
 Run `npm test` and `npm run test:browser`. The latter builds the static site and captures rest, touch flight in portrait and landscape, weather, orbit, a close-up, flock movement and return. The marked source capture requires the private local JPEG. Keep the test output directory private.
 
 The audio test checks the loop points of the decoded MP3, samples the output bus, mutes it, switches to a generated WAV and restores the soundtrack. The unit test checks the crossfade seam on both channels. Physical phones and speaker playback remain untested. The browser resize test keeps desktop geometry. Phones and initial loads at widths up to 900 CSS pixels use lower geometry detail.
 
-Vite reports a size warning for the main JavaScript bundle at about 600 kB before gzip and 158 kB after compression. The site serves the MP3 separately on first interaction.
+Vite reports a size warning for the main JavaScript bundle at about 606 kB before gzip and 160 kB after compression. The site serves the MP3 separately on first interaction.
+
+## Feather inspection
+
+The Chromium test in `tests/view.spec.js` uses reduced motion to lock the pose. Two touch points enlarge the view, scrolling restores it, and the keyboard reaches the same enlarged crop. Closing and reopening inspection resets magnification. The test compares screenshots within a run to avoid depending on a particular GPU. It also verifies that the material map loads.
+
+For visual review, pause with the magnifier active. Zoom to the limit and orbit from the side toward the back. Check that fine feathers turn with the head, the blue highlight shifts across the crown and shoulder, and the female streaks stay brown and cream. Resume to check moving highlights and the long shafts in flight. The [maximum zoom capture](../reference/feathers.jpg) shows the WebKit view. The additional WebP is about 333 kB.
 
 ## iPhone rotation and performance
 

@@ -152,6 +152,9 @@ for (const production of [true, false]) {
         await shot('phone')
         await page.setViewportSize({ width: 844, height: 390 })
         await fit()
+        // Rotation and a screenshot can outlast the toolbar's idle timer.
+        // Wake it at the empty margin before tapping its controls.
+        await page.touchscreen.tap(20, 180)
         await page.locator('#wind').tap()
         await page.selectOption('#weather', 'snow')
         await expect(page.locator('#conditions')).toBeInViewport()
@@ -165,3 +168,55 @@ for (const production of [true, false]) {
     },
   )
 }
+
+test('paused feather inspection zooms consistently by pinch, wheel and keyboard', async ({
+  browser,
+}, info) => {
+  const page = await browser.newPage({
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+    reducedMotion: 'reduce',
+  })
+  const texture = page.waitForResponse((r) => r.url().endsWith('/feathers.webp'))
+  await page.goto('http://127.0.0.1:4197/')
+  await expect(page.locator('#status')).toBeHidden({ timeout: 15000 })
+  expect((await texture).ok()).toBe(true)
+  const session = await page.context().newCDPSession(page)
+  const touch = (type, span) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: span
+        ? [
+            { x: 422 - span, y: 182, id: 1 },
+            { x: 422 + span, y: 182, id: 2 },
+          ]
+        : [],
+    })
+  // Ignore the controls. With reduced motion the same camera should
+  // produce exactly the same image even when the input changes.
+  async function capture() {
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    return page.screenshot({ clip: { x: 150, y: 25, width: 540, height: 285 } })
+  }
+  const inspect = page.locator('#focus')
+  await inspect.tap()
+  const initial = await capture()
+  await touch('touchStart', 45)
+  await touch('touchMove', 110)
+  await touch('touchEnd', 0)
+  const macro = await capture()
+  expect(macro.equals(initial)).toBe(false)
+  await page.screenshot({ path: info.outputPath('feathers.png') })
+  await page.mouse.move(422, 180)
+  await page.mouse.wheel(0, 600)
+  await expect.poll(async () => initial.equals(await capture())).toBe(true)
+  for (let i = 0; i < 4; i++) await page.keyboard.press('=')
+  expect(macro.equals(await capture())).toBe(true)
+  await inspect.tap()
+  await inspect.tap()
+  expect(initial.equals(await capture())).toBe(true)
+  await page.close()
+})

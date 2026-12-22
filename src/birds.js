@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { flock, skull, billLength } from './roost.js'
+import { plumageGLSL } from './plumage.js'
 import { poseAt } from './flight.js'
 
 const { sin, cos, PI } = Math
@@ -20,9 +21,11 @@ const torso = 0,
 function anatomy(detail) {
   const vertices = [],
     kinds = [],
+    widths = [],
     expanded = [],
     indices = []
-  function point(p, part, shade = 1, s = 0, t = 0, other = p) {
+  function point(p, part, shade = 1, s = 0, t = 0, other = p, width = 0) {
+    widths.push(width)
     vertices.push(...p)
     expanded.push(...other)
     kinds.push(part, shade, s, t)
@@ -84,7 +87,7 @@ function anatomy(detail) {
         c = cos(angle)
       const y = top + (bottom - top) * (0.5 - 0.5 * c)
       const skin = THREE.MathUtils.clamp(weight + 0.38 * c * weight * (1 - weight), 0, 1)
-      const id = point([x, y, width * sin(angle)], torso, 1, 0, skin)
+      const id = point([x, y, width * sin(angle)], torso, 1, (top + bottom) * 0.5, skin)
       const prev = j ? id - 1 : id + sides - 1
       if (i) quad(id, prev, prev - sides, id - sides)
     }
@@ -109,7 +112,7 @@ function anatomy(detail) {
           [x - 1.2 - 1.4 * r, blend(vertices, 1, 3) + lift * Math.sign(y), z * 1.03],
           torso,
           1,
-          0,
+          blend(kinds, 2, 4),
           w,
         )
         indices.push(b, a, tip)
@@ -166,28 +169,16 @@ function anatomy(detail) {
     }
   }
   for (const s of [-1, 1]) {
-    loft(
-      [
-        [-3, 0, 0, 0.1, 0.1],
-        [-2, 0, 0, 2.05, 1.4],
-        [0, 0, 0, 2.65, 1.85],
-        [2, 0, 0, 2.05, 1.4],
-        [3, 0, 0, 0.1, 0.1],
-      ],
-      eye,
-      detail ? 9 : 5,
-      s,
-    )
-    loft(
-      [
-        [-0.48, 0, 0, 0.1, 0.1],
-        [0, 0, 0, 0.42, 0.26],
-        [0.48, 0, 0, 0.1, 0.1],
-      ],
-      glint,
-      4,
-      s,
-    )
+    // Keep the eye and catchlight rounded at maximum inspection zoom.
+    function oval(part, rx, ry, rz, steps, sides) {
+      const rings = Array.from({ length: steps + 1 }, (_, i) => {
+        const a = (PI * i) / steps
+        return [-rx * cos(a), 0, 0, ry * sin(a), rz * sin(a)]
+      })
+      loft(rings, part, sides, s)
+    }
+    oval(eye, 3, 2.65, 1.85, detail ? 9 : 5, detail ? 12 : 6)
+    oval(glint, 0.4, 0.34, 0.21, detail ? 4 : 2, detail ? 7 : 4)
   }
   function vane(part, s, n, shade, surface) {
     for (let i = 0; i <= n; i++) {
@@ -195,7 +186,7 @@ function anatomy(detail) {
       for (let j = -1; j <= 1; j++) {
         const width = j * Math.sqrt(1 - (part === tail ? 0.38 : 0.88) * t ** 8)
         const [p, to] = surface(t, width)
-        const idx = point(p, part, shade * (j === 0 ? 1 : 0.85), s, t, to)
+        const idx = point(p, part, shade * (j === 0 ? 1 : 0.85), s, t, to, j)
         if (i && j > -1) quad(idx, idx - 1, idx - 4, idx - 3)
       }
     }
@@ -241,7 +232,7 @@ function anatomy(detail) {
         const z =
           6.2 +
           16.4 * (1 - t * (1 - 0.38 * f)) +
-          2.95 * sin(t * PI) -
+          3.55 * sin(t * PI) -
           a * a * (0.48 + 2.5 * r) -
           0.27 * w * w
         return [[x, y, s * z]]
@@ -338,6 +329,7 @@ function anatomy(detail) {
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+  g.setAttribute('widthAcross', new THREE.Float32BufferAttribute(widths, 1))
   g.setAttribute('extended', new THREE.Float32BufferAttribute(expanded, 3))
   g.setAttribute('joint', new THREE.Float32BufferAttribute(kinds, 4))
   g.setIndex(indices)
@@ -348,7 +340,9 @@ function anatomy(detail) {
 const vertexShader = `
 uniform float clock, wind;
 attribute vec3 extended;
-attribute float gape;
+attribute float gape,widthAcross;
+varying float vaneWidth;
+varying vec3 shaft;
 attribute vec4 joint,look,flight,pose,detail;
 varying vec3 localP,worldP,worldN;
 varying vec4 plumage;
@@ -359,6 +353,7 @@ void main(){
   float spread=flight.x, beat=flight.y, tuck=flight.z, power=flight.w;
   vec3 p=position,n=normal;
   localP=p;
+  vec3 axis=vec3(1.,0.,0.);
   if(id<=4.){
     vec3 centre=vec3(${skull.x}.+${skull.dx}.*tuck,${skull.y}.-${skull.dy}.*tuck,0.);
     vec3 rest=p;
@@ -387,6 +382,9 @@ void main(){
     n.xy=turn(look.y*skin)*n.xy;
     n.xz=turn(-look.x*skin)*n.xz;
     n.xy=turn(-pose.x*skin)*n.xy;
+    axis.xy=turn(look.y*skin)*axis.xy;
+    axis.xz=turn(-look.x*skin)*axis.xz;
+    axis.xy=turn(-pose.x*skin)*axis.xy;
     p=mix(rest,centre+p,skin);
     // As the bird sits up the throat feathers bridge the angle between
     // the breast and the lower jaw. Leave the bill and the crown rigid.
@@ -421,15 +419,15 @@ void main(){
     // Draw the folded cover into the shoulder as the flight feathers take over.
     p=mix(p,vec3(1.,4.,side*10.),smoothstep(.0,.64,spread));
   }
+  shaft=normalize(mat3(instanceMatrix)*axis);
   vec4 v=instanceMatrix*vec4(p,1.);
   // Feather roots stay attached. Air pressure bends the exposed tips and
   // the wave travels from the windward side to the sheltered side.
   if(id==5.||id==9.||id==6.||id==10.){
-    vec3 shaft=normalize(instanceMatrix[0].xyz);
     float tail=float(id==5.);
     float along=id==6.?t:clamp((12.-position.x)/82.,0.,1.);
     if(id>=9.)along*=1.-spread;
-    float angleOfAttack=dot(shaft,vec3(wind,0.,0.));
+    float angleOfAttack=shaft.x*wind;
     float phase=clock*3.1-v.x*.038*sign(wind)+v.y*.023-2.*along;
     float ripple=.65*sin(phase)+.35*sin(phase*1.78+side*.72);
     float freeEnd=along*along*pose.w;
@@ -455,7 +453,8 @@ void main(){
   worldN=mat3(instanceMatrix)*n;
   worldP=v.xyz;
   plumage=vec4(id,joint.y,detail.z,detail.w);
-  grain=vec2(t,spread);
+  grain=vec2(t,side);
+  vaneWidth=widthAcross;
   gl_Position=projectionMatrix*modelViewMatrix*v;
 }`
 const fragmentShader = `
@@ -463,6 +462,7 @@ uniform sampler2D atlas;
 varying vec3 localP,worldP,worldN;
 varying vec4 plumage;
 varying vec2 grain;
+${plumageGLSL}
 vec3 sampleAt(vec2 pixel){
   return texture2D(atlas,pixel/vec2(1448.,1086.)).rgb;
 }
@@ -472,9 +472,10 @@ void main(){
   vec3 viewDir=normalize(vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z));
   if(id>=5.&&id<9.)n=normalize(cross(dFdx(worldP),dFdy(worldP)));
   if(dot(n,viewDir)<0.)n=-n;
-  float light=.83+.30*dot(n,normalize(vec3(-.42,.84,.45)));
+  float light=.83+.30*dot(n,skyLight);
   float rim=pow(1.-clamp(dot(n,viewDir),0.,1.),3.)*smoothstep(-.45,.8,n.y);
   vec3 rgb;
+  float blue=0.;
   if(id==0.){
     vec2 uv=vec2(541.-localP.z*2.64,927.-localP.x*2.37+localP.y*.48);
     vec3 face=localP-vec3(${skull.x}.,${skull.y}.,0.);
@@ -491,6 +492,7 @@ void main(){
     // A dark, narrow line of feathers runs from each eye to the bill.
     float lore=(1.-smoothstep(0.25,2.7,abs(face.y-1.6+.09*(face.x-5.))))*smoothstep(-1.,7.,face.x);
     rgb=mix(rgb,vec3(.026,.03,.061),lore*(.38+.52*male)*smoothstep(2.,9.,abs(face.z)));
+    blue=male*(1.-lore);
     rim*=1.-lore;
   }else if(id==2.){
     float upper=step(0.,plumage.y);
@@ -504,7 +506,11 @@ void main(){
       rim*=.1;
     }
   }else if(id<=4.){
-    rgb=id==4.?vec3(.99):vec3(.032,.027,.035)+vec3(.10,.075,.041)*smoothstep(1.75,2.6,length(localP.xy));
+    float radius=length(localP.xy*vec2(.91,1.));
+    vec3 iris=vec3(.13,.081,.045)*smoothstep(1.55,2.36,radius);
+    vec3 sky=vec3(.054,.074,.115)*smoothstep(.1,1.6,localP.y);
+    rgb=id==4.?vec3(.99):vec3(.024,.021,.03)+iris+sky;
+    rim*=.32;
   }else if(id>=9.){
     float u=clamp((16.-localP.x)/94.,0.,1.);
     vec2 uv=vec2(141.+u*154.-localP.y*.44,512.+92.*u-localP.y*1.84);
@@ -520,7 +526,7 @@ void main(){
     rgb=mix(rgb,flightColour,primaries*.74);
 
     float vane=cos(localP.y*2.12-localP.x*.21);
-    rgb*=.97+.12*vane;
+    blue=male*(1.-primaries);
     if(id==10.)rgb*=.82+.32*plumage.y;
     if(male<.5){
       float bar=localP.x+1.1*vane;
@@ -538,22 +544,32 @@ void main(){
     if(male<.5&&id==6.&&plumage.y>.67)rgb+=vec3(.38,.37,.34)*smoothstep(.92,.98,grain.x);
     light=mix(light,.81,.84);
   }else rgb=vec3(.135,.106,.091);
-  if(id==0.||id==9.){
-    // Fine barb contrast follows the local plumage instead of the camera.
-    vec2 featherUV=vec2(localP.z+.5*localP.y,localP.x-.3*localP.y);
-    vec2 offset=.5+.49*sin(featherUV*vec2(.56,.33));
-    vec3 fiber=sampleAt(vec2(492.,171.)+offset*vec2(96.,58.));
-    rgb*=1.+(fiber.b-.38)*.79;
+  if(id==0.||id>=9.){
+    vec3 field=contours(id,localP,grain.y,plumage.w);
+    float coverage=id==0.?1.:1.-smoothstep(16.,45.,-localP.x);
+    float shade=max(-.74,(field.g-.60)*(id==0.?1.78:1.94));
+    rgb*=1.+shade*coverage;
+    if(male<.5&&id==0.){
+      float breast=1.-smoothstep(-8.,8.,localP.y);
+      rgb=mix(rgb,vec3(.86,.80,.71),field.b*breast*.81);
+    }
+    rgb+=blue*structuralBlue(n,viewDir,field);
   }
-  float noise=fract(sin(dot(floor(localP*3.),vec3(21.34,34.31,55.12)))*4527.);
+  if(id==5.||id==6.||id==10.){
+    float relief=vaneDetail(grain.x,vaneWidth);
+    rgb*=relief;
+    // A soft glint along the raised shaft of each dark primary.
+    float glint=max(0.,relief-1.)*max(0.,dot(n,skyLight));
+    rgb+=vec3(.07,.083,.105)*glint;
+  }
   rgb*=light*plumage.w;
-  rgb+=vec3(.19,.215,.26)*rim+vec3((noise-.5)*.063);
+  rgb+=vec3(.19,.215,.26)*rim;
   gl_FragColor=vec4(rgb,gl_FragCoord.z);
 }`
 
-export function birds(atlas, small, clock, wind) {
+export function birds(atlas, small, clock, wind, feathers) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { clock, wind, atlas: { value: atlas } },
+    uniforms: { clock, wind, atlas: { value: atlas }, feathers: { value: feathers } },
     side: THREE.DoubleSide,
     vertexShader,
     fragmentShader,
